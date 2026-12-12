@@ -78,3 +78,4 @@ Log in as the admin (ADMIN_EMAIL / ADMIN_PASSWORD). Tabs:
 - **Learners**, **Certificates** (withdraw/restore; a withdrawn QR shows "not valid"), **Reports** (district filter, Excel), **Activity** (filters, CSV).
 - **Settings**: open/close registration, allow/forbid new typed schools, maintenance mode (only admins can use the system), announcement banner.
 Disabled users are logged out within ~10 seconds. API: `/api/admin/*`, public `GET /api/settings`.
+"# AIP-Laison-book" 
