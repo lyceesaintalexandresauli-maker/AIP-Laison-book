@@ -1,11 +1,12 @@
 import {Router} from 'express';
-import {pool} from './db.js';
+import {one} from './db.js';
+import {supabase} from './supabase.js';
+
 const r=Router();
-// Public: anyone scanning the certificate QR code can check it. Returns only what is printed on the certificate.
 r.get('/:code',async(req,res)=>{
-  const [[c]]=await pool.query('SELECT snapshot,issued_at,revoked_at FROM certificates WHERE code=?',[String(req.params.code).toUpperCase().slice(0,16)]);
-  if(!c||c.revoked_at)return res.status(404).json({valid:false,error:c?'This certificate has been withdrawn.':'No certificate found with this code.'});
-  const s=typeof c.snapshot==='string'?JSON.parse(c.snapshot):c.snapshot;
-  res.json({valid:true,issued_at:c.issued_at,...s});
+  const certificate=await one(supabase.from('certificates').select('snapshot,issued_at,revoked_at').eq('code',String(req.params.code).toUpperCase().slice(0,16)).maybeSingle());
+  if(!certificate||certificate.revoked_at)return res.status(404).json({valid:false,error:certificate?'This certificate has been withdrawn.':'No certificate found with this code.'});
+  const snapshot=typeof certificate.snapshot==='string'?JSON.parse(certificate.snapshot):certificate.snapshot;
+  res.json({valid:true,issued_at:certificate.issued_at,...snapshot});
 });
 export default r;

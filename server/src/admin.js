@@ -1,266 +1,346 @@
 import {Router} from 'express';
 import bcrypt from 'bcryptjs';
-import {pool,audit} from './db.js';
+import {allRows,audit,isUniqueViolation,one,result,rows} from './db.js';
+import {supabase} from './supabase.js';
 import {requireAuth,forget} from './auth.js';
 import {getSettings,saveSettings} from './settings.js';
-import {ROLES,STATUSES,checkUserChange,checkUserDelete,genPassword,cleanSettings,like,csvCell,page} from './adminRules.js';
+import {ROLES,STATUSES,checkUserChange,checkUserDelete,genPassword,cleanSettings,csvCell,page} from './adminRules.js';
 
 const r=Router();
 r.use(requireAuth(['admin']));
-const id=req=>+req.params.id||0;
-const activeAdmins=async()=>(await pool.query("SELECT COUNT(*) n FROM users WHERE role='admin' AND status='active'"))[0][0].n;
-const userById=async i=>(await pool.query('SELECT id,name,email,role,status,school_id FROM users WHERE id=?',[i]))[0][0];
-const school=async i=>(await pool.query('SELECT id FROM schools WHERE id=?',[i]))[0][0];
+const id=req=>Number(req.params.id)||0;
+const userById=userId=>one(supabase.from('users').select('id,name,email,role,status,school_id').eq('id',userId).maybeSingle());
+const schoolById=schoolId=>one(supabase.from('schools').select('id').eq('id',schoolId).maybeSingle());
+const count=async(table,configure=query=>query)=>{
+  const {count,error}=await configure(supabase.from(table).select('*',{count:'exact',head:true}));
+  if(error)throw error;
+  return count||0;
+};
+const pageItems=(items,query,size=25)=>{
+  const paging=page(query,size);
+  return {rows:items.slice(paging.offset,paging.offset+paging.limit),total:items.length,page:paging.page,size:paging.limit};
+};
+const contains=(value,query)=>String(value||'').toLocaleLowerCase().includes(String(query).toLocaleLowerCase());
+const queryDate=(value,addDay=false)=>{
+  const date=new Date(`${value}T00:00:00.000Z`);
+  if(addDay)date.setUTCDate(date.getUTCDate()+1);
+  return date.toISOString();
+};
 
-// ---------- overview ----------
 r.get('/overview',async(req,res)=>{
-  const [byRole]=await pool.query('SELECT role,status,COUNT(*) n FROM users GROUP BY role,status');
-  const n=(role,status)=>+(byRole.find(x=>x.role===role&&(!status||x.status===status))?.n||0);
-  const sum=role=>byRole.filter(x=>x.role===role).reduce((a,x)=>a+ +x.n,0);
-  const one=async sql=>Object.values((await pool.query(sql))[0][0])[0];
-  const cfg=await getSettings();
+  const [users,schools,books,certificates,logs,config]=await Promise.all([
+    allRows('users','id,role,status',query=>query.order('id')),
+    count('schools'),
+    allRows('books','days_recorded,final_mark,updated_at'),
+    allRows('certificates','revoked_at'),
+    allRows('audit_log','action,created_at',query=>query.gte('created_at',new Date(Date.now()-86400000).toISOString())),
+    getSettings()
+  ]);
+  const grouped=new Map();
+  for(const user of users){
+    const key=`${user.role}:${user.status}`;
+    grouped.set(key,(grouped.get(key)||0)+1);
+  }
+  const n=(role,status)=>status?grouped.get(`${role}:${status}`)||0:users.filter(user=>user.role===role).length;
+  const now=Date.now();
   res.json({
-    users:{learners:sum('learner'),teachers:n('teacher','active'),companies:sum('company'),admins:n('admin','active'),disabled:byRole.filter(x=>x.status==='disabled').reduce((a,x)=>a+ +x.n,0)},
+    users:{learners:n('learner'),teachers:n('teacher','active'),companies:n('company'),admins:n('admin','active'),disabled:users.filter(user=>user.status==='disabled').length},
     attention:{
       pendingTeachers:n('teacher','pending'),
-      unverifiedSchools:+await one('SELECT COUNT(*) FROM schools WHERE verified=0'),
-      failedLogins24h:+await one("SELECT COUNT(*) FROM audit_log WHERE action='login_failed' AND created_at>NOW()-INTERVAL 1 DAY")
+      unverifiedSchools:await count('schools',query=>query.eq('verified',false)),
+      failedLogins24h:logs.filter(log=>log.action==='login_failed').length
     },
     activity:{
-      schools:+await one('SELECT COUNT(*) FROM schools'),
-      booksStarted:+await one('SELECT COUNT(*) FROM books WHERE days_recorded>0'),
-      withFinalMark:+await one('SELECT COUNT(*) FROM books WHERE final_mark>0'),
-      certificates:+await one('SELECT COUNT(*) FROM certificates WHERE revoked_at IS NULL'),
-      logins24h:+await one("SELECT COUNT(*) FROM audit_log WHERE action='login' AND created_at>NOW()-INTERVAL 1 DAY"),
-      editedLast7Days:+await one('SELECT COUNT(*) FROM books WHERE updated_at>NOW()-INTERVAL 7 DAY')
+      schools,
+      booksStarted:books.filter(book=>Number(book.days_recorded)>0).length,
+      withFinalMark:books.filter(book=>Number(book.final_mark)>0).length,
+      certificates:certificates.filter(certificate=>!certificate.revoked_at).length,
+      logins24h:logs.filter(log=>log.action==='login').length,
+      editedLast7Days:books.filter(book=>now-new Date(book.updated_at).getTime()<7*86400000).length
     },
-    system:{maintenance:cfg.maintenance==='1',registrationOpen:cfg.registration_open==='1',uptimeHours:Math.round(process.uptime()/360)/10,node:process.version,time:new Date().toISOString()}
+    system:{maintenance:config.maintenance==='1',registrationOpen:config.registration_open==='1',uptimeHours:Math.round(process.uptime()/360)/10,node:process.version,time:new Date().toISOString()}
   });
 });
 
-// ---------- users ----------
-function userFilter(q){
-  const w=[],p=[];
-  if(q.q){w.push('(u.name LIKE ? OR u.email LIKE ?)');p.push(like(q.q),like(q.q))}
-  if(ROLES.includes(q.role)){w.push('u.role=?');p.push(q.role)}
-  if(STATUSES.includes(q.status)){w.push('u.status=?');p.push(q.status)}
-  if(+q.school_id){w.push('u.school_id=?');p.push(+q.school_id)}
-  return {where:w.length?'WHERE '+w.join(' AND '):'',p};
-}
 r.get('/users',async(req,res)=>{
-  const {where,p}=userFilter(req.query),pg=page(req.query.page);
-  const [[t]]=await pool.query(`SELECT COUNT(*) n FROM users u ${where}`,p);
-  const [rows]=await pool.query(`SELECT u.id,u.name,u.email,u.role,u.status,u.created_at,u.school_id,s.name AS school
-    FROM users u LEFT JOIN schools s ON s.id=u.school_id ${where} ORDER BY u.id DESC LIMIT ? OFFSET ?`,[...p,pg.limit,pg.offset]);
-  res.json({rows,total:t.n,page:pg.page,size:pg.limit});
+  let users=await allRows('users','id,name,email,role,status,created_at,school_id',query=>query.order('id',{ascending:false}));
+  if(req.query.q)users=users.filter(user=>contains(user.name,req.query.q)||contains(user.email,req.query.q));
+  if(ROLES.includes(req.query.role))users=users.filter(user=>user.role===req.query.role);
+  if(STATUSES.includes(req.query.status))users=users.filter(user=>user.status===req.query.status);
+  if(Number(req.query.school_id))users=users.filter(user=>user.school_id===Number(req.query.school_id));
+  const schools=await allRows('schools','id,name');
+  const schoolNames=new Map(schools.map(school=>[school.id,school.name]));
+  const resultPage=pageItems(users,req.query);
+  res.json({...resultPage,rows:resultPage.rows.map(user=>({...user,school:schoolNames.get(user.school_id)||null}))});
 });
 r.post('/users',async(req,res)=>{
-  const b=req.body||{},name=String(b.name||'').trim(),email=String(b.email||'').trim().toLowerCase(),role=b.role;
+  const body=req.body||{},name=String(body.name||'').trim(),email=String(body.email||'').trim().toLowerCase(),role=body.role;
   if(name.length<2||!/^\S+@\S+\.\S+$/.test(email)||!ROLES.includes(role))return res.status(400).json({error:'Enter a name, a valid email and a role.'});
-  let sid=null;
+  let schoolId=null;
   if(role==='learner'||role==='teacher'){
-    if(!(await school(+b.school_id)))return res.status(400).json({error:'Choose a school for this account.'});
-    sid=+b.school_id;
+    if(!(await schoolById(Number(body.school_id))))return res.status(400).json({error:'Choose a school for this account.'});
+    schoolId=Number(body.school_id);
   }
   const password=genPassword();
   try{
-    const [x]=await pool.query('INSERT INTO users(name,email,password_hash,role,school_id,status) VALUES(?,?,?,?,?,?)',[name,email,await bcrypt.hash(password,10),role,sid,'active']);
-    if(role==='learner')await pool.query('INSERT INTO books(learner_id,data) VALUES(?,?)',[x.insertId,'{}']);
+    const user=await one(supabase.from('users').insert({name,email,password_hash:await bcrypt.hash(password,10),role,school_id:schoolId,status:'active'}).select('id').single());
+    if(role==='learner')await result(supabase.from('books').upsert({learner_id:user.id,data:{}},{onConflict:'learner_id',ignoreDuplicates:true}));
     await audit(req,'user_created',role+' '+email);
-    res.status(201).json({id:x.insertId,temporaryPassword:password});
-  }catch(e){if(e.code==='ER_DUP_ENTRY')return res.status(409).json({error:'That email is already registered.'});throw e}
+    res.status(201).json({id:user.id,temporaryPassword:password});
+  }catch(error){
+    if(isUniqueViolation(error))return res.status(409).json({error:'That email is already registered.'});
+    throw error;
+  }
 });
 r.patch('/users/:id',async(req,res)=>{
-  const target=await userById(id(req));if(!target)return res.status(404).json({error:'User not found.'});
-  const b=req.body||{},ch={};
-  if(b.name!==undefined){ch.name=String(b.name).trim();if(ch.name.length<2)return res.status(400).json({error:'Enter the name.'})}
-  if(b.role!==undefined){if(!ROLES.includes(b.role))return res.status(400).json({error:'Invalid role.'});ch.role=b.role}
-  if(b.status!==undefined){if(!STATUSES.includes(b.status))return res.status(400).json({error:'Invalid status.'});ch.status=b.status}
-  if(b.school_id!==undefined){
-    if(b.school_id===null||b.school_id===''){ch.school_id=null}
-    else{if(!(await school(+b.school_id)))return res.status(400).json({error:'School not found.'});ch.school_id=+b.school_id}
+  const target=await userById(id(req));
+  if(!target)return res.status(404).json({error:'User not found.'});
+  const body=req.body||{},changes={};
+  if(body.name!==undefined){changes.name=String(body.name).trim();if(changes.name.length<2)return res.status(400).json({error:'Enter the name.'})}
+  if(body.role!==undefined){if(!ROLES.includes(body.role))return res.status(400).json({error:'Invalid role.'});changes.role=body.role}
+  if(body.status!==undefined){if(!STATUSES.includes(body.status))return res.status(400).json({error:'Invalid status.'});changes.status=body.status}
+  if(body.school_id!==undefined){
+    if(body.school_id===null||body.school_id==='')changes.school_id=null;
+    else{if(!(await schoolById(Number(body.school_id))))return res.status(400).json({error:'School not found.'});changes.school_id=Number(body.school_id)}
   }
-  if(!Object.keys(ch).length)return res.status(400).json({error:'Nothing to change.'});
-  const err=checkUserChange({actorId:req.user.id,target,changes:ch,activeAdmins:await activeAdmins()});
-  if(err)return res.status(409).json({error:err});
-  const cols=Object.keys(ch);
-  await pool.query(`UPDATE users SET ${cols.map(c=>c+'=?').join(',')} WHERE id=?`,[...cols.map(c=>ch[c]),target.id]);
-  if(ch.role==='learner')await pool.query('INSERT IGNORE INTO books(learner_id,data) VALUES(?,?)',[target.id,'{}']);
+  if(!Object.keys(changes).length)return res.status(400).json({error:'Nothing to change.'});
+  const admins=await allRows('users','id,role,status',query=>query.eq('role','admin').eq('status','active'));
+  const error=checkUserChange({actorId:req.user.id,target,changes,activeAdmins:admins.length});
+  if(error)return res.status(409).json({error});
+  await result(supabase.from('users').update(changes).eq('id',target.id));
+  if(changes.role==='learner')await result(supabase.from('books').upsert({learner_id:target.id,data:{}},{onConflict:'learner_id',ignoreDuplicates:true}));
   forget(target.id);
-  await audit(req,'user_updated',`user ${target.id}: ${cols.map(c=>c==='school_id'?'school':c+'='+ch[c]).join(', ')}`);
+  await audit(req,'user_updated',`user ${target.id}: ${Object.keys(changes).map(key=>key==='school_id'?'school':key+'='+changes[key]).join(', ')}`);
   res.json({ok:true});
 });
 r.post('/users/:id/reset-password',async(req,res)=>{
-  const target=await userById(id(req));if(!target)return res.status(404).json({error:'User not found.'});
+  const target=await userById(id(req));
+  if(!target)return res.status(404).json({error:'User not found.'});
   const password=genPassword();
-  await pool.query('UPDATE users SET password_hash=? WHERE id=?',[await bcrypt.hash(password,10),target.id]);
+  await result(supabase.from('users').update({password_hash:await bcrypt.hash(password,10)}).eq('id',target.id));
   await audit(req,'password_reset','user '+target.id);
   res.json({temporaryPassword:password});
 });
 r.delete('/users/:id',async(req,res)=>{
-  const target=await userById(id(req));if(!target)return res.status(404).json({error:'User not found.'});
-  const err=checkUserDelete({actorId:req.user.id,target,activeAdmins:await activeAdmins()});
-  if(err)return res.status(409).json({error:err});
-  await pool.query('DELETE FROM users WHERE id=?',[target.id]);
+  const target=await userById(id(req));
+  if(!target)return res.status(404).json({error:'User not found.'});
+  const admins=await allRows('users','id,role,status',query=>query.eq('role','admin').eq('status','active'));
+  const error=checkUserDelete({actorId:req.user.id,target,activeAdmins:admins.length});
+  if(error)return res.status(409).json({error});
+  await result(supabase.from('users').delete().eq('id',target.id));
   forget(target.id);
   await audit(req,'user_deleted',`${target.role} ${target.email}`);
   res.json({ok:true});
 });
-// kept for the pending-teachers shortcut
 r.get('/teachers/pending',async(req,res)=>{
-  const [rows]=await pool.query("SELECT u.id,u.name,u.email,s.name AS school FROM users u LEFT JOIN schools s ON s.id=u.school_id WHERE u.role='teacher' AND u.status='pending' ORDER BY u.id");
-  res.json({teachers:rows});
+  const [teachers,schools]=await Promise.all([
+    allRows('users','id,name,email,school_id',query=>query.eq('role','teacher').eq('status','pending').order('id')),
+    allRows('schools','id,name')
+  ]);
+  const schoolNames=new Map(schools.map(school=>[school.id,school.name]));
+  res.json({teachers:teachers.map(teacher=>({...teacher,school:schoolNames.get(teacher.school_id)||null}))});
 });
 r.post('/teachers/:id/approve',async(req,res)=>{
-  await pool.query("UPDATE users SET status='active' WHERE id=? AND role='teacher' AND status='pending'",[id(req)]);forget(id(req));
-  await audit(req,'teacher_approved','user '+id(req));res.json({ok:true});
+  const teacherId=id(req);
+  await result(supabase.from('users').update({status:'active'}).eq('id',teacherId).eq('role','teacher').eq('status','pending'));
+  forget(teacherId);
+  await audit(req,'teacher_approved','user '+teacherId);
+  res.json({ok:true});
 });
 r.delete('/teachers/:id',async(req,res)=>{
-  await pool.query("DELETE FROM users WHERE id=? AND role='teacher' AND status='pending'",[id(req)]);forget(id(req));
-  await audit(req,'teacher_rejected','user '+id(req));res.json({ok:true});
+  const teacherId=id(req);
+  await result(supabase.from('users').delete().eq('id',teacherId).eq('role','teacher').eq('status','pending'));
+  forget(teacherId);
+  await audit(req,'teacher_rejected','user '+teacherId);
+  res.json({ok:true});
 });
 
-// ---------- schools ----------
 r.get('/stats',async(req,res)=>{
-  const [[a]]=await pool.query("SELECT SUM(role='learner') learners,SUM(role='teacher' AND status='active') teachers,SUM(role='company') companies FROM users");
-  const [[s]]=await pool.query('SELECT COUNT(*) AS schools FROM schools');
-  res.json({learners:+a.learners||0,teachers:+a.teachers||0,companies:+a.companies||0,schools:s.schools});
+  const [users,schools]=await Promise.all([
+    allRows('users','role,status'),
+    count('schools')
+  ]);
+  res.json({
+    learners:users.filter(user=>user.role==='learner').length,
+    teachers:users.filter(user=>user.role==='teacher'&&user.status==='active').length,
+    companies:users.filter(user=>user.role==='company').length,
+    schools
+  });
 });
 r.get('/schools',async(req,res)=>{
-  const [rows]=await pool.query(`SELECT s.id,s.name,s.district,s.verified,
-    (SELECT COUNT(*) FROM users u WHERE u.school_id=s.id AND u.role='learner') AS learners,
-    (SELECT COUNT(*) FROM users u WHERE u.school_id=s.id AND u.role='teacher' AND u.status='active') AS teachers
-    FROM schools s ORDER BY s.verified,s.name`);
-  res.json({schools:rows});
+  const [schools,users]=await Promise.all([
+    allRows('schools','id,name,district,verified',query=>query.order('verified').order('name')),
+    allRows('users','school_id,role,status')
+  ]);
+  res.json({schools:schools.map(school=>{
+    const enrolled=users.filter(user=>user.school_id===school.id);
+    return {...school,learners:enrolled.filter(user=>user.role==='learner').length,teachers:enrolled.filter(user=>user.role==='teacher'&&user.status==='active').length};
+  })});
 });
 r.post('/schools',async(req,res)=>{
   const name=String(req.body?.name||'').replace(/\s+/g,' ').trim().slice(0,160),district=String(req.body?.district||'').trim().slice(0,80)||null;
   if(name.length<2)return res.status(400).json({error:'Enter the school name.'});
-  try{await pool.query('INSERT INTO schools(name,district) VALUES(?,?)',[name,district]);await audit(req,'school_added',name);res.status(201).json({ok:true})}
-  catch(e){if(e.code==='ER_DUP_ENTRY')return res.status(409).json({error:'This school already exists.'});throw e}
+  try{
+    await result(supabase.from('schools').insert({name,district}));
+    await audit(req,'school_added',name);
+    res.status(201).json({ok:true});
+  }catch(error){
+    if(isUniqueViolation(error))return res.status(409).json({error:'This school already exists.'});
+    throw error;
+  }
 });
 r.post('/schools/import',async(req,res)=>{
-  // one school per line: "Name" or "Name; District" (use ; or a tab if the name has a comma)
-  const lines=String(req.body?.text||'').split(/\r?\n/).map(l=>l.trim()).filter(Boolean).slice(0,2000);
+  const lines=String(req.body?.text||'').split(/\r?\n/).map(line=>line.trim()).filter(Boolean).slice(0,2000);
   let added=0,updated=0;
-  for(const l of lines){
-    const sep=l.includes(';')?';':l.includes('\t')?'\t':',';
-    const [n0,d0]=l.split(sep).map(x=>x.replace(/\s+/g,' ').trim());
-    if(!n0||n0.length<3||n0.length>160)continue;
-    const dist=d0?d0.slice(0,80):null;
-    const [[ex]]=await pool.query('SELECT id FROM schools WHERE name=?',[n0]);
-    if(ex){await pool.query('UPDATE schools SET verified=1,district=COALESCE(?,district) WHERE id=?',[dist,ex.id]);updated++}
-    else{await pool.query('INSERT INTO schools(name,district,verified) VALUES(?,?,1)',[n0,dist]);added++}
+  for(const line of lines){
+    const separator=line.includes(';')?';':line.includes('\t')?'\t':',';
+    const [rawName,rawDistrict]=line.split(separator).map(value=>value.replace(/\s+/g,' ').trim());
+    if(!rawName||rawName.length<3||rawName.length>160)continue;
+    const district=rawDistrict?rawDistrict.slice(0,80):null;
+    const existing=await one(supabase.from('schools').select('id,district').ilike('name',rawName).maybeSingle());
+    if(existing){
+      await result(supabase.from('schools').update({verified:true,district:district??existing.district}).eq('id',existing.id));
+      updated++;
+    }else{
+      await result(supabase.from('schools').insert({name:rawName,district,verified:true}));
+      added++;
+    }
   }
   await audit(req,'schools_imported',added+' added, '+updated+' updated');
   res.json({added,updated});
 });
 r.patch('/schools/:id',async(req,res)=>{
-  if(!(await school(id(req))))return res.status(404).json({error:'School not found.'});
-  const b=req.body||{},cols=[],vals=[];
-  if(b.name!==undefined){const n=String(b.name).replace(/\s+/g,' ').trim().slice(0,160);if(n.length<2)return res.status(400).json({error:'Enter the school name.'});cols.push('name=?');vals.push(n)}
-  if(b.district!==undefined){cols.push('district=?');vals.push(String(b.district).trim().slice(0,80)||null)}
-  if(b.verified!==undefined){cols.push('verified=?');vals.push(b.verified?1:0)}
-  if(!cols.length)return res.status(400).json({error:'Nothing to change.'});
-  try{await pool.query(`UPDATE schools SET ${cols.join(',')} WHERE id=?`,[...vals,id(req)])}
-  catch(e){if(e.code==='ER_DUP_ENTRY')return res.status(409).json({error:'A school with this name already exists. Use Merge instead.'});throw e}
-  await audit(req,'school_updated','school '+id(req));res.json({ok:true});
+  const schoolId=id(req);
+  if(!(await schoolById(schoolId)))return res.status(404).json({error:'School not found.'});
+  const body=req.body||{},changes={};
+  if(body.name!==undefined){changes.name=String(body.name).replace(/\s+/g,' ').trim().slice(0,160);if(changes.name.length<2)return res.status(400).json({error:'Enter the school name.'})}
+  if(body.district!==undefined)changes.district=String(body.district).trim().slice(0,80)||null;
+  if(body.verified!==undefined)changes.verified=!!body.verified;
+  if(!Object.keys(changes).length)return res.status(400).json({error:'Nothing to change.'});
+  try{await result(supabase.from('schools').update(changes).eq('id',schoolId))}
+  catch(error){
+    if(isUniqueViolation(error))return res.status(409).json({error:'A school with this name already exists. Use Merge instead.'});
+    throw error;
+  }
+  await audit(req,'school_updated','school '+schoolId);
+  res.json({ok:true});
 });
 r.post('/schools/:id/verify',async(req,res)=>{
-  await pool.query('UPDATE schools SET verified=1 WHERE id=?',[id(req)]);
-  await audit(req,'school_verified','school '+id(req));res.json({ok:true});
+  await result(supabase.from('schools').update({verified:true}).eq('id',id(req)));
+  await audit(req,'school_verified','school '+id(req));
+  res.json({ok:true});
 });
-// Moves every user of this school to another one and removes this school (for duplicates such as "Muhura" and "Lycée de Muhura").
 r.post('/schools/:id/merge',async(req,res)=>{
-  const from=id(req),into=+req.body?.into||0;
+  const from=id(req),into=Number(req.body?.into)||0;
   if(from===into)return res.status(400).json({error:'Choose a different school to merge into.'});
-  if(!(await school(from))||!(await school(into)))return res.status(404).json({error:'School not found.'});
-  const c=await pool.getConnection();
-  try{
-    await c.beginTransaction();
-    const [m]=await c.query('UPDATE users SET school_id=? WHERE school_id=?',[into,from]);
-    await c.query('DELETE FROM schools WHERE id=?',[from]);
-    await c.commit();
-    for(const u of (await pool.query('SELECT id FROM users WHERE school_id=?',[into]))[0])forget(u.id);
-    await audit(req,'schools_merged',`school ${from} into ${into}, ${m.affectedRows} users moved`);
-    res.json({moved:m.affectedRows});
-  }catch(e){await c.rollback();throw e}finally{c.release()}
+  if(!(await schoolById(from))||!(await schoolById(into)))return res.status(404).json({error:'School not found.'});
+  const moved=await rows(supabase.from('users').update({school_id:into}).eq('school_id',from).select('id'));
+  await result(supabase.from('schools').delete().eq('id',from));
+  const affected=moved.map(user=>user.id);
+  for(const userId of affected)forget(userId);
+  await audit(req,'schools_merged',`school ${from} into ${into}, ${affected.length} users moved`);
+  res.json({moved:affected.length});
 });
 r.delete('/schools/:id',async(req,res)=>{
-  const [[u]]=await pool.query('SELECT COUNT(*) n FROM users WHERE school_id=?',[id(req)]);
-  if(u.n)return res.status(409).json({error:`This school has ${u.n} users. Merge it into another school instead.`});
-  await pool.query('DELETE FROM schools WHERE id=?',[id(req)]);
-  await audit(req,'school_deleted','school '+id(req));res.json({ok:true});
+  const schoolId=id(req),users=await rows(supabase.from('users').select('id').eq('school_id',schoolId));
+  if(users.length)return res.status(409).json({error:`This school has ${users.length} users. Merge it into another school instead.`});
+  await result(supabase.from('schools').delete().eq('id',schoolId));
+  await audit(req,'school_deleted','school '+schoolId);
+  res.json({ok:true});
 });
 
-// ---------- learners and certificates ----------
 r.get('/learners',async(req,res)=>{
-  const w=["u.role='learner'"],p=[];
-  if(req.query.q){w.push('(u.name LIKE ? OR u.email LIKE ?)');p.push(like(req.query.q),like(req.query.q))}
-  if(+req.query.school_id){w.push('u.school_id=?');p.push(+req.query.school_id)}
-  const pg=page(req.query.page),from=`FROM users u JOIN books b ON b.learner_id=u.id LEFT JOIN schools s ON s.id=u.school_id LEFT JOIN certificates c ON c.learner_id=u.id WHERE ${w.join(' AND ')}`;
-  const [[t]]=await pool.query(`SELECT COUNT(*) n ${from}`,p);
-  const [rows]=await pool.query(`SELECT u.id,u.name,u.email,u.status,s.name AS school,s.district,b.days_recorded,b.hours,b.eval_score,b.final_mark,b.updated_at,c.code AS certificate,c.revoked_at
-    ${from} ORDER BY u.name LIMIT ? OFFSET ?`,[...p,pg.limit,pg.offset]);
-  res.json({rows,total:t.n,page:pg.page,size:pg.limit});
+  let users=await allRows('users','id,name,email,status,school_id',query=>query.eq('role','learner').order('name'));
+  if(req.query.q)users=users.filter(user=>contains(user.name,req.query.q)||contains(user.email,req.query.q));
+  if(Number(req.query.school_id))users=users.filter(user=>user.school_id===Number(req.query.school_id));
+  const [schools,books,certificates]=await Promise.all([
+    allRows('schools','id,name,district'),
+    allRows('books','learner_id,days_recorded,hours,eval_score,final_mark,updated_at'),
+    allRows('certificates','learner_id,code,revoked_at')
+  ]);
+  const schoolMap=new Map(schools.map(school=>[school.id,school]));
+  const booksMap=new Map(books.map(book=>[book.learner_id,book]));
+  const certMap=new Map(certificates.map(certificate=>[certificate.learner_id,certificate]));
+  const mapped=users.map(user=>{
+    const school=schoolMap.get(user.school_id),book=booksMap.get(user.id),certificate=certMap.get(user.id);
+    return {id:user.id,name:user.name,email:user.email,status:user.status,school:school?.name??null,district:school?.district??null,
+      days_recorded:book?.days_recorded??0,hours:book?.hours??0,eval_score:book?.eval_score??0,final_mark:book?.final_mark??0,
+      updated_at:book?.updated_at??null,certificate:certificate?.code??null,revoked_at:certificate?.revoked_at??null};
+  });
+  res.json(pageItems(mapped,req.query));
 });
 r.get('/certificates',async(req,res)=>{
-  const pg=page(req.query.page);
-  const [[t]]=await pool.query('SELECT COUNT(*) n FROM certificates');
-  const [rows]=await pool.query(`SELECT c.code,c.issued_at,c.revoked_at,u.name,s.name AS school,JSON_UNQUOTE(JSON_EXTRACT(c.snapshot,'$.trade')) AS trade
-    FROM certificates c JOIN users u ON u.id=c.learner_id LEFT JOIN schools s ON s.id=u.school_id ORDER BY c.issued_at DESC LIMIT ? OFFSET ?`,[pg.limit,pg.offset]);
-  res.json({rows,total:t.n,page:pg.page,size:pg.limit});
+  const [certificates,users,schools]=await Promise.all([
+    allRows('certificates','code,learner_id,snapshot,issued_at,revoked_at',query=>query.order('issued_at',{ascending:false})),
+    allRows('users','id,name,school_id'),
+    allRows('schools','id,name')
+  ]);
+  const userMap=new Map(users.map(user=>[user.id,user]));
+  const schoolMap=new Map(schools.map(school=>[school.id,school.name]));
+  const mapped=certificates.map(certificate=>{
+    const user=userMap.get(certificate.learner_id);
+    return {code:certificate.code,issued_at:certificate.issued_at,revoked_at:certificate.revoked_at,name:user?.name??null,school:schoolMap.get(user?.school_id)??null,
+      trade:certificate.snapshot?.trade??null};
+  });
+  res.json(pageItems(mapped,req.query));
 });
 r.post('/certificates/:code/revoke',async(req,res)=>{
-  const [x]=await pool.query('UPDATE certificates SET revoked_at=NOW() WHERE code=? AND revoked_at IS NULL',[String(req.params.code).slice(0,16)]);
-  if(!x.affectedRows)return res.status(404).json({error:'Certificate not found or already withdrawn.'});
-  await audit(req,'certificate_revoked',req.params.code);res.json({ok:true});
+  const updated=await rows(supabase.from('certificates').update({revoked_at:new Date().toISOString()}).eq('code',String(req.params.code).slice(0,16)).is('revoked_at',null).select('code'));
+  if(!updated.length)return res.status(404).json({error:'Certificate not found or already withdrawn.'});
+  await audit(req,'certificate_revoked',req.params.code);
+  res.json({ok:true});
 });
 r.post('/certificates/:code/restore',async(req,res)=>{
-  const [x]=await pool.query('UPDATE certificates SET revoked_at=NULL WHERE code=? AND revoked_at IS NOT NULL',[String(req.params.code).slice(0,16)]);
-  if(!x.affectedRows)return res.status(404).json({error:'Certificate not found or not withdrawn.'});
-  await audit(req,'certificate_restored',req.params.code);res.json({ok:true});
+  const updated=await rows(supabase.from('certificates').update({revoked_at:null}).eq('code',String(req.params.code).slice(0,16)).not('revoked_at','is',null).select('code'));
+  if(!updated.length)return res.status(404).json({error:'Certificate not found or not withdrawn.'});
+  await audit(req,'certificate_restored',req.params.code);
+  res.json({ok:true});
 });
 
-// ---------- system settings ----------
 r.get('/settings',async(req,res)=>{
-  const c=await getSettings();
-  res.json({registration_open:c.registration_open==='1',allow_new_schools:c.allow_new_schools==='1',maintenance:c.maintenance==='1',announcement:c.announcement});
+  const config=await getSettings();
+  res.json({registration_open:config.registration_open==='1',allow_new_schools:config.allow_new_schools==='1',maintenance:config.maintenance==='1',announcement:config.announcement});
 });
 r.put('/settings',async(req,res)=>{
   const {values,error}=cleanSettings(req.body);
   if(error)return res.status(400).json({error});
   if(!Object.keys(values).length)return res.status(400).json({error:'Nothing to change.'});
   await saveSettings(values);
-  await audit(req,'settings_changed',Object.entries(values).map(([k,v])=>k==='announcement'?'announcement':k+'='+v).join(', '));
+  await audit(req,'settings_changed',Object.entries(values).map(([key,value])=>key==='announcement'?'announcement':key+'='+value).join(', '));
   res.json({ok:true});
 });
 
-// ---------- activity log ----------
-function auditFilter(q){
-  const w=[],p=[];
-  if(q.action){w.push('a.action=?');p.push(String(q.action).slice(0,60))}
-  if(q.q){w.push('(a.detail LIKE ? OR u.name LIKE ? OR u.email LIKE ?)');p.push(like(q.q),like(q.q),like(q.q))}
-  if(/^\d{4}-\d{2}-\d{2}$/.test(q.from||'')){w.push('a.created_at>=?');p.push(q.from)}
-  if(/^\d{4}-\d{2}-\d{2}$/.test(q.to||'')){w.push('a.created_at<DATE_ADD(?,INTERVAL 1 DAY)');p.push(q.to)}
-  return {where:w.length?'WHERE '+w.join(' AND '):'',p};
+async function filteredAudit(req){
+  let logs=await allRows('audit_log','id,user_id,action,detail,ip,created_at',query=>query.order('id',{ascending:false}));
+  if(req.query.action)logs=logs.filter(log=>log.action===String(req.query.action).slice(0,60));
+  if(req.query.from&&/^\d{4}-\d{2}-\d{2}$/.test(req.query.from))logs=logs.filter(log=>log.created_at>=queryDate(req.query.from));
+  if(req.query.to&&/^\d{4}-\d{2}-\d{2}$/.test(req.query.to))logs=logs.filter(log=>log.created_at<queryDate(req.query.to,true));
+  if(req.query.q){
+    const userIds=[...new Set(logs.map(log=>log.user_id).filter(Boolean))];
+    const users=userIds.length?await allRows('users','id,name,email',query=>query.in('id',userIds)):[];
+    const userMap=new Map(users.map(user=>[user.id,user]));
+    logs=logs.filter(log=>contains(log.detail,req.query.q)||contains(userMap.get(log.user_id)?.name,req.query.q)||contains(userMap.get(log.user_id)?.email,req.query.q));
+  }
+  return logs;
 }
-const auditFrom='FROM audit_log a LEFT JOIN users u ON u.id=a.user_id';
+async function joinAuditUsers(logs){
+  const ids=[...new Set(logs.map(log=>log.user_id).filter(Boolean))];
+  const users=ids.length?await allRows('users','id,name,email',query=>query.in('id',ids)):[];
+  const userMap=new Map(users.map(user=>[user.id,user]));
+  return logs.map(log=>({...log,name:userMap.get(log.user_id)?.name??null,email:userMap.get(log.user_id)?.email??null}));
+}
 r.get('/audit',async(req,res)=>{
-  const {where,p}=auditFilter(req.query),pg=page(req.query.page,50);
-  const [[t]]=await pool.query(`SELECT COUNT(*) n ${auditFrom} ${where}`,p);
-  const [rows]=await pool.query(`SELECT a.id,a.action,a.detail,a.ip,a.created_at,u.name ${auditFrom} ${where} ORDER BY a.id DESC LIMIT ? OFFSET ?`,[...p,pg.limit,pg.offset]);
-  const [acts]=await pool.query('SELECT DISTINCT action FROM audit_log ORDER BY action');
-  res.json({rows,total:t.n,page:pg.page,size:pg.limit,actions:acts.map(x=>x.action)});
+  const logs=await filteredAudit(req),actions=await allRows('audit_log','action');
+  const distinctActions=[...new Set(actions.map(log=>log.action))].sort();
+  res.json({...pageItems(await joinAuditUsers(logs),req.query,50),actions:distinctActions});
 });
 r.get('/audit.csv',async(req,res)=>{
-  const {where,p}=auditFilter(req.query);
-  const [rows]=await pool.query(`SELECT a.created_at,u.name,u.email,a.action,a.detail,a.ip ${auditFrom} ${where} ORDER BY a.id DESC LIMIT 5000`,p);
-  const head=['time','name','email','action','detail','ip'];
-  const lines=[head.join(','),...rows.map(x=>[x.created_at instanceof Date?x.created_at.toISOString():x.created_at,x.name,x.email,x.action,x.detail,x.ip].map(csvCell).join(','))];
-  await audit(req,'audit_exported',rows.length+' rows');
+  const logs=await joinAuditUsers((await filteredAudit(req)).slice(0,5000));
+  const heading=['time','name','email','action','detail','ip'];
+  const lines=[heading.join(','),...logs.map(log=>[log.created_at,log.name,log.email,log.action,log.detail,log.ip].map(csvCell).join(','))];
+  await audit(req,'audit_exported',logs.length+' rows');
   res.setHeader('Content-Type','text/csv; charset=utf-8');
   res.setHeader('Content-Disposition','attachment; filename="iap-activity-log.csv"');
-  res.send('﻿'+lines.join('\r\n'));
+  res.send('\uFEFF'+lines.join('\r\n'));
 });
 export default r;
