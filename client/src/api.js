@@ -1,5 +1,6 @@
 const configuredApiUrl=String(import.meta.env.VITE_API_URL||'').trim();
-export const API_BASE=(configuredApiUrl||'/api').replace(/\/+$/,'');
+const renderFrontend=typeof window!=='undefined'&&window.location.hostname==='tvet-liaison-client.onrender.com';
+export const API_BASE=(configuredApiUrl||(renderFrontend?'https://tvet-liaison-server.onrender.com/api':'/api')).replace(/\/+$/,'');
 let token='';
 try{token=localStorage.getItem('iapToken')||''}catch(e){}
 export const setToken=t=>{token=t;try{t?localStorage.setItem('iapToken',t):localStorage.removeItem('iapToken')}catch(e){}};
