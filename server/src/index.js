@@ -30,7 +30,7 @@ if(!js||js.startsWith('replace-with')){
 }
 const app=express();
 let dbReady=false;
-if(process.env.TRUST_PROXY)app.set('trust proxy',process.env.TRUST_PROXY==='true'?1:process.env.TRUST_PROXY);
+app.set('trust proxy', process.env.TRUST_PROXY ? (process.env.TRUST_PROXY === 'true' ? 1 : Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY) : 1);
 app.use(helmet());
 const origins=(process.env.CLIENT_ORIGIN||'http://localhost:5173').split(',').map(x=>x.trim().replace(/\/+$/,'')).filter(Boolean);
 app.use(cors({origin:origins}));
