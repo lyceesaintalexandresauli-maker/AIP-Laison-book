@@ -4,7 +4,10 @@ import {useA} from './text';
 
 export function useData(path){
   const [d,setD]=useState(null),[err,setErr]=useState('');
-  const load=useCallback(()=>api(path).then(x=>{setD(x);setErr('')}).catch(e=>setErr(e.message)),[path]);
+  const load=useCallback(()=>api(path).then(x=>{
+    if(!x||typeof x!=='object')throw new Error('The server returned an invalid response.');
+    setD(x);setErr('');
+  }).catch(e=>{setD(null);setErr(e.message)}),[path]);
   useEffect(()=>{load()},[load]);
   return {d,err,load};
 }

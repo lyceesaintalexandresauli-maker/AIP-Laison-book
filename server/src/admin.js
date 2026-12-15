@@ -21,6 +21,8 @@ const pageItems=(items,query,size=25)=>{
   return {rows:items.slice(paging.offset,paging.offset+paging.limit),total:items.length,page:paging.page,size:paging.limit};
 };
 const contains=(value,query)=>String(value||'').toLocaleLowerCase().includes(String(query).toLocaleLowerCase());
+const primitiveId=value=>typeof value==='object'&&value!==null?(value.id??value.value??null):value;
+const sameId=(left,right)=>left!==null&&left!==undefined&&String(primitiveId(left))===String(primitiveId(right));
 const queryDate=(value,addDay=false)=>{
   const date=new Date(`${value}T00:00:00.000Z`);
   if(addDay)date.setUTCDate(date.getUTCDate()+1);
@@ -67,11 +69,11 @@ r.get('/users',async(req,res)=>{
   if(req.query.q)users=users.filter(user=>contains(user.name,req.query.q)||contains(user.email,req.query.q));
   if(ROLES.includes(req.query.role))users=users.filter(user=>user.role===req.query.role);
   if(STATUSES.includes(req.query.status))users=users.filter(user=>user.status===req.query.status);
-  if(Number(req.query.school_id))users=users.filter(user=>user.school_id===Number(req.query.school_id));
+  if(Number(req.query.school_id))users=users.filter(user=>sameId(user.school_id,req.query.school_id));
   const schools=await allRows('schools','id,name');
-  const schoolNames=new Map(schools.map(school=>[school.id,school.name]));
+  const schoolNames=new Map(schools.map(school=>[String(primitiveId(school.id)),school.name]));
   const resultPage=pageItems(users,req.query);
-  res.json({...resultPage,rows:resultPage.rows.map(user=>({...user,school:schoolNames.get(user.school_id)||null}))});
+  res.json({...resultPage,rows:resultPage.rows.map(user=>({...user,school:schoolNames.get(String(primitiveId(user.school_id)))||null}))});
 });
 r.post('/users',async(req,res)=>{
   const body=req.body||{},name=String(body.name||'').trim(),email=String(body.email||'').trim().toLowerCase(),role=body.role;
@@ -252,17 +254,17 @@ r.delete('/schools/:id',async(req,res)=>{
 r.get('/learners',async(req,res)=>{
   let users=await allRows('users','id,name,email,status,school_id',query=>query.eq('role','learner').order('name'));
   if(req.query.q)users=users.filter(user=>contains(user.name,req.query.q)||contains(user.email,req.query.q));
-  if(Number(req.query.school_id))users=users.filter(user=>user.school_id===Number(req.query.school_id));
+  if(Number(req.query.school_id))users=users.filter(user=>sameId(user.school_id,req.query.school_id));
   const [schools,books,certificates]=await Promise.all([
     allRows('schools','id,name,district'),
     allRows('books','learner_id,days_recorded,hours,eval_score,final_mark,updated_at'),
     allRows('certificates','learner_id,code,revoked_at')
   ]);
-  const schoolMap=new Map(schools.map(school=>[school.id,school]));
-  const booksMap=new Map(books.map(book=>[book.learner_id,book]));
-  const certMap=new Map(certificates.map(certificate=>[certificate.learner_id,certificate]));
+  const schoolMap=new Map(schools.map(school=>[String(primitiveId(school.id)),school]));
+  const booksMap=new Map(books.map(book=>[String(primitiveId(book.learner_id)),book]));
+  const certMap=new Map(certificates.map(certificate=>[String(primitiveId(certificate.learner_id)),certificate]));
   const mapped=users.map(user=>{
-    const school=schoolMap.get(user.school_id),book=booksMap.get(user.id),certificate=certMap.get(user.id);
+    const school=schoolMap.get(String(primitiveId(user.school_id))),book=booksMap.get(String(primitiveId(user.id))),certificate=certMap.get(String(primitiveId(user.id)));
     return {id:user.id,name:user.name,email:user.email,status:user.status,school:school?.name??null,district:school?.district??null,
       days_recorded:book?.days_recorded??0,hours:book?.hours??0,eval_score:book?.eval_score??0,final_mark:book?.final_mark??0,
       updated_at:book?.updated_at??null,certificate:certificate?.code??null,revoked_at:certificate?.revoked_at??null};
@@ -316,18 +318,19 @@ async function filteredAudit(req){
   if(req.query.from&&/^\d{4}-\d{2}-\d{2}$/.test(req.query.from))logs=logs.filter(log=>log.created_at>=queryDate(req.query.from));
   if(req.query.to&&/^\d{4}-\d{2}-\d{2}$/.test(req.query.to))logs=logs.filter(log=>log.created_at<queryDate(req.query.to,true));
   if(req.query.q){
-    const userIds=[...new Set(logs.map(log=>log.user_id).filter(Boolean))];
-    const users=userIds.length?await allRows('users','id,name,email',query=>query.in('id',userIds)):[];
-    const userMap=new Map(users.map(user=>[user.id,user]));
-    logs=logs.filter(log=>contains(log.detail,req.query.q)||contains(userMap.get(log.user_id)?.name,req.query.q)||contains(userMap.get(log.user_id)?.email,req.query.q));
+    const users=await allRows('users','id,name,email');
+    const userMap=new Map(users.map(user=>[String(primitiveId(user.id)),user]));
+    logs=logs.filter(log=>{
+      const user=userMap.get(String(primitiveId(log.user_id)));
+      return contains(log.detail,req.query.q)||contains(user?.name,req.query.q)||contains(user?.email,req.query.q);
+    });
   }
   return logs;
 }
 async function joinAuditUsers(logs){
-  const ids=[...new Set(logs.map(log=>log.user_id).filter(Boolean))];
-  const users=ids.length?await allRows('users','id,name,email',query=>query.in('id',ids)):[];
-  const userMap=new Map(users.map(user=>[user.id,user]));
-  return logs.map(log=>({...log,name:userMap.get(log.user_id)?.name??null,email:userMap.get(log.user_id)?.email??null}));
+  const users=await allRows('users','id,name,email');
+  const userMap=new Map(users.map(user=>[String(primitiveId(user.id)),user]));
+  return logs.map(log=>{const user=userMap.get(String(primitiveId(log.user_id)));return {...log,name:user?.name??null,email:user?.email??null}});
 }
 r.get('/audit',async(req,res)=>{
   const logs=await filteredAudit(req),actions=await allRows('audit_log','action');

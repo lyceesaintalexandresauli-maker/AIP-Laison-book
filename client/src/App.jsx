@@ -1,5 +1,5 @@
 import {useState,useEffect} from 'react';
-import {api,setToken,hasToken} from './api';
+import {api,setToken,hasToken,API_BASE} from './api';
 import Auth from './Auth';
 import Dashboard from './Dashboard';
 import Book from './Book';
@@ -23,7 +23,7 @@ export default function App(){
     }).finally(()=>setReady(true))},[]);
   useEffect(()=>{const f=()=>{setToken('');remember(null);setUser(null);setOpen(null)};window.addEventListener('iap-unauthorized',f);return()=>window.removeEventListener('iap-unauthorized',f)},[]);
   const [site,setSite]=useState({});
-  const loadSite=()=>fetch((import.meta.env.VITE_API_URL||'/api')+'/settings').then(r=>r.json()).then(setSite).catch(()=>{});
+  const loadSite=()=>fetch(API_BASE+'/settings').then(r=>r.json()).then(setSite).catch(()=>{});
   useEffect(()=>{loadSite()},[user]);
   const logout=()=>{setToken('');remember(null);setUser(null);setOpen(null)};
   const view=()=>{

@@ -1,12 +1,12 @@
-# TVET IAP Liaison Book (React + Express + MySQL)
+# TVET IAP Liaison Book (React + Express + Supabase)
 
 Digital version of the Rwanda TVET Board Industrial Attachment Program liaison book (2025).
 
 ```
 client/    React (Vite) app, Kinyarwanda and English, works offline
-server/    Express API + MySQL (tables are created automatically)
-scripts/   backup.sh, restore.sh
-docker-compose.yml   whole system in one command
+server/    Express API connected to Supabase Postgres
+scripts/   PostgreSQL backup and restore helpers
+docker-compose.yml   app containers (Supabase is hosted separately)
 DEPLOY.md  putting it online, security and privacy checklist
 ```
 
@@ -22,22 +22,28 @@ DEPLOY.md  putting it online, security and privacy checklist
 Other features: Kinyarwanda/English, works with no internet (saves on the device, uploads later), automatic marks, printable pages.
 
 ## Quick start (development)
-Needs Node.js 18+ and MySQL 8.
+Needs Node.js 18+ and a Supabase project.
+
+1. Run `iap_liaison.sql` in the Supabase SQL Editor to create the schema and import the included data.
+2. Configure and start the API and frontend:
 ```
-cd server && cp .env.example .env     # set DB_USER, DB_PASSWORD, ADMIN_EMAIL, ADMIN_PASSWORD
+cd server && cp .env.example .env     # set Supabase URL/key, JWT_SECRET, and admin credentials
 npm install && npm run dev            # http://localhost:5000
 cd client && npm install && npm run dev   # http://localhost:5173
 ```
-Log in with ADMIN_EMAIL, add a school, then learners/teachers can register.
+The server key must stay in the server environment and must never be exposed as a `VITE_` variable. On a fresh database, the API creates the initial administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD`; when importing existing users, their accounts are preserved.
+
+Log in with the configured administrator, add a school, then learners/teachers can register.
 Teachers must be approved by the admin before they can log in.
 
-**Schools:** the sign-up form has one box where people type or pick their school (suggestions come from the list). A school that is not in the list is created as *unverified*; the admin sees it under Schools and clicks Verify. The admin can paste the full official list under *Import schools* (one per line: `Name; District`). Starter list: `server/src/db.js`.
+**Schools:** the sign-up form has one box where people type or pick their school (suggestions come from the list). A school that is not in the list is created as *unverified*; the admin sees it under Schools and clicks Verify. The admin can paste the full official list under *Import schools* (one per line: `Name; District`).
 
-## Quick start (everything with Docker)
+## Quick start (app containers with Docker)
 ```
-cp .env.example .env     # fill in passwords and JWT_SECRET
+cp .env.example .env     # set Supabase URL/key, JWT_SECRET and admin credentials
 docker compose up -d --build     # open http://localhost
 ```
+The Compose stack does not run a database container; it connects to the configured Supabase project.
 
 ## Tests
 ```

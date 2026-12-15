@@ -21,7 +21,9 @@ export async function one(query){
 export async function allRows(table,columns='*',configure=query=>query){
   const output=[];
   for(let offset=0;;offset+=1000){
-    const batch=await rows(configure(supabase.from(table).select(columns)).range(offset,offset+999));
+    let query=configure(supabase.from(table).select(columns));
+    if(typeof query.range==='function')query=query.range(offset,offset+999);
+    const batch=await rows(query);
     output.push(...batch);
     if(batch.length<1000)return output;
   }

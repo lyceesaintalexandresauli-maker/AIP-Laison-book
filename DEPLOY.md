@@ -1,13 +1,17 @@
 # Putting the system online
 
-## 1. Server
-A small Linux server (2 CPU, 4 GB RAM is enough for a pilot) with Docker installed.
+## 1. Supabase and application server
+Create a Supabase project, then run `iap_liaison.sql` in its SQL Editor to install the PostgreSQL schema and import the supplied data. Keep the Supabase secret key server-side; never put it in a `VITE_` variable or expose it in the browser.
+
+For the API and web app, use a small Linux server with Docker installed.
 ```
 git clone <your repo> iap && cd iap
-cp .env.example .env && nano .env      # strong passwords, JWT_SECRET (openssl rand -hex 48), ADMIN_EMAIL, ADMIN_PASSWORD, CLIENT_ORIGIN=https://your-domain
+cp .env.example .env && nano .env      # Supabase URL/secret key, JWT_SECRET, admin credentials, CLIENT_ORIGIN=https://your-domain
 docker compose up -d --build
 ```
-The server refuses to start in production if ADMIN_PASSWORD is the example value.
+The API creates an administrator from `ADMIN_EMAIL` and `ADMIN_PASSWORD` only when the database has no admin. Set a unique `JWT_SECRET` (for example, generate one with `openssl rand -hex 48`). The API refuses to start if the production admin password is the example value.
+
+If the frontend is hosted separately from the API, set `VITE_API_URL` to the public API base URL, including `/api` (for example, `https://api.example.rw/api`), before building the client. Set the API server's `CLIENT_ORIGIN` to the frontend's exact HTTPS origin (for example, `https://aip-laison-book.net`) so browser requests pass CORS checks. Leave `VITE_API_URL` empty when using the included Docker/Nginx setup or the local Vite proxy.
 
 ## 2. HTTPS (required)
 Passwords and learners' data must never travel over plain HTTP. Easiest: put Caddy in front, it gets certificates by itself.
@@ -21,6 +25,7 @@ Then set `WEB_PORT=8080` in `.env` and `reverse_proxy localhost:8080`, and `CLIE
 Offline mode (service worker) only works over HTTPS.
 
 ## 3. Backups
+Supabase project backups and point-in-time recovery are managed from the Supabase dashboard, subject to your project plan. The optional helper scripts use `pg_dump` / `pg_restore`; install PostgreSQL client tools and set `SUPABASE_DB_URL` in the root `.env` to the project's PostgreSQL connection string before scheduling them.
 ```
 crontab -e
 0 2 * * * cd /path/to/iap && ./scripts/backup.sh >> backups/backup.log 2>&1
@@ -28,7 +33,7 @@ crontab -e
 Copy `backups/` to a second machine or storage regularly. Test a restore (`./scripts/restore.sh <file>`) on a spare server before you need it.
 
 ## 4. Before real learners use it
-- [ ] HTTPS working, port 3306 not reachable from the internet (compose does not publish it)
+- [ ] HTTPS working; Supabase secret key is only configured on the API server
 - [ ] Admin password changed after first login; only 1-2 people know it
 - [ ] Backups run and a restore has been tested
 - [ ] Reviewed the Kinyarwanda text with RTB / a teacher
@@ -41,7 +46,7 @@ Copy `backups/` to a second machine or storage regularly. Test a restore (`./scr
 ```
 git pull && docker compose up -d --build
 ```
-Database tables update themselves on start. Take a backup first.
+Database schema changes must be applied to Supabase separately. Take a backup first.
 
 ## 6. Giving RTB's systems access
 Set `RTB_API_KEY` in `.env`. RTB calls `GET https://your-domain/api/integration/summary` with header `x-api-key: <key>` and gets school totals as JSON (no personal data).
