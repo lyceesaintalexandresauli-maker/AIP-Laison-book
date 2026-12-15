@@ -129,9 +129,10 @@ r.delete('/users/:id',async(req,res)=>{
   const admins=await allRows('users','id,role,status',query=>query.eq('role','admin').eq('status','active'));
   const error=checkUserDelete({actorId:req.user.id,target,activeAdmins:admins.length});
   if(error)return res.status(409).json({error});
-  await result(supabase.from('users').delete().eq('id',target.id));
+  // Keep the user identity and all linked learning/history records; deactivate instead.
+  await result(supabase.from('users').update({status:'disabled'}).eq('id',target.id));
   forget(target.id);
-  await audit(req,'user_deleted',`${target.role} ${target.email}`);
+  await audit(req,'user_deactivated',`${target.role} ${target.email}`);
   res.json({ok:true});
 });
 r.get('/teachers/pending',async(req,res)=>{
@@ -272,17 +273,22 @@ r.get('/learners',async(req,res)=>{
   res.json(pageItems(mapped,req.query));
 });
 r.get('/certificates',async(req,res)=>{
-  const [certificates,users,schools]=await Promise.all([
-    allRows('certificates','code,learner_id,snapshot,issued_at,revoked_at',query=>query.order('issued_at',{ascending:false})),
+  const [certificates,users,schools,placements]=await Promise.all([
+    allRows('certificates','code,learner_id,placement_id,certificate_type,snapshot,issued_at,revoked_at',query=>query.order('issued_at',{ascending:false})),
     allRows('users','id,name,school_id'),
-    allRows('schools','id,name')
+    allRows('schools','id,name'),
+    allRows('placements','id,program_id')
   ]);
   const userMap=new Map(users.map(user=>[user.id,user]));
   const schoolMap=new Map(schools.map(school=>[school.id,school.name]));
+  const programIds=[...new Set(placements.map(placement=>placement.program_id))];
+  const programs=programIds.length?await allRows('attachment_programs','id,name',query=>query.in('id',programIds)):[];
+  const programMap=new Map(programs.map(program=>[Number(program.id),program.name]));
+  const placementMap=new Map(placements.map(placement=>[Number(placement.id),placement]));
   const mapped=certificates.map(certificate=>{
     const user=userMap.get(certificate.learner_id);
     return {code:certificate.code,issued_at:certificate.issued_at,revoked_at:certificate.revoked_at,name:user?.name??null,school:schoolMap.get(user?.school_id)??null,
-      trade:certificate.snapshot?.trade??null};
+      trade:certificate.snapshot?.trade??null,placement_id:certificate.placement_id,certificate_type:certificate.certificate_type||'legacy',program:programMap.get(Number(placementMap.get(Number(certificate.placement_id))?.program_id))||certificate.snapshot?.program||null};
   });
   res.json(pageItems(mapped,req.query));
 });

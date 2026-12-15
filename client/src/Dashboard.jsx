@@ -2,6 +2,7 @@ import {useMemo,useState,useEffect} from 'react';
 import {api} from './api';
 import {useT} from './i18n';
 import LangSwitch from './LangSwitch';
+import Supervision from './Supervision';
 export default function Dashboard({user,onOpen,onLogout}){
   const {t}=useT();
   const [rows,setRows]=useState(null);const [err,setErr]=useState('');
@@ -56,6 +57,7 @@ export default function Dashboard({user,onOpen,onLogout}){
         </div>
       </header>
       {err&&<p className="err" role="alert">{err}</p>}
+      <Supervision/>
       {!rows&&!err&&<p className="user-loading">{t.loading}</p>}
       {rows&&<>
         <section className="user-metrics" id="activity">

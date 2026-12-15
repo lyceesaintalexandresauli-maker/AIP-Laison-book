@@ -1,0 +1,29 @@
+import {useEffect,useState} from 'react';
+import {api} from '../api';
+import {useA} from './text';
+import {Err} from './parts';
+
+export default function Companies(){
+  const a=useA();const [companies,setCompanies]=useState(null);const [accounts,setAccounts]=useState([]);const [err,setErr]=useState('');const [ok,setOk]=useState('');const [editing,setEditing]=useState(0);
+  const load=async()=>{try{const [c,u]=await Promise.all([api('/admin/ia/companies'),api('/admin/ia/company-accounts')]);setCompanies(c.companies);setAccounts(u.accounts)}catch(e){setErr(e.message)}};
+  useEffect(()=>{load()},[]);
+  const submit=async e=>{e.preventDefault();setErr('');setOk('');const form=e.currentTarget,body=Object.fromEntries(new FormData(form));try{await api('/admin/ia/companies',{method:'POST',body});form.reset();setOk(a.saved);await load()}catch(x){setErr(x.message)}};
+  const assign=async(e,companyId)=>{e.preventDefault();setErr('');const form=e.currentTarget,user_id=new FormData(form).get('user_id');try{await api(`/admin/ia/companies/${companyId}/supervisors`,{method:'POST',body:{user_id}});form.reset();await load()}catch(x){setErr(x.message)}};
+  const setActive=async company=>{try{await api('/admin/ia/companies/'+company.id,{method:'PATCH',body:{active:!company.active}});await load()}catch(e){setErr(e.message)}};
+  const updateCompany=async(e,company)=>{e.preventDefault();const body=Object.fromEntries(new FormData(e.currentTarget));try{await api('/admin/ia/companies/'+company.id,{method:'PATCH',body});setEditing(0);await load()}catch(x){setErr(x.message)}};
+  return <div className="admin-module"><header className="admin-module-header"><div><p className="overview-eyebrow">{a.nav_companies}</p><h2>{a.nav_companies}</h2><p>{a.companiesSubtitle}</p></div></header>
+    <Err e={err}/>{ok&&<p className="okmsg">{ok}</p>}
+    <section className="overview-panel"><h3>{a.addCompany}</h3><form className="admin-form-grid" onSubmit={submit}>
+      <label>{a.companyName}<input name="name" required maxLength="180"/></label><label>{a.registrationNumber}<input name="registration_number" maxLength="80"/></label><label>{a.sector}<input name="sector" maxLength="120"/></label><label>{a.district}<input name="district" maxLength="100"/></label><label>{a.address}<input name="address" maxLength="240"/></label><label>{a.contactName}<input name="contact_name" maxLength="120"/></label><label>{a.contactEmail}<input name="contact_email" type="email" maxLength="190"/></label><label>{a.contactPhone}<input name="contact_phone" maxLength="50"/></label><button className="btn">{a.create}</button>
+    </form></section>
+    <div className="company-grid">{companies?.map(company=><article className="overview-panel company-card" key={company.id}>
+      <div className="company-card-heading"><div><h3>{company.name}</h3><p>{[company.sector,company.district].filter(Boolean).join(' · ')||a.companies}</p></div><span className={'badge '+(company.active?'active':'disabled')}>{company.active?a.active:a.inactive}</span></div>
+      <dl className="company-details">{company.registration_number&&<><dt>{a.registrationNumber}</dt><dd>{company.registration_number}</dd></>}{company.contact_name&&<><dt>{a.contactName}</dt><dd>{company.contact_name}</dd></>}{company.contact_email&&<><dt>{a.contactEmail}</dt><dd>{company.contact_email}</dd></>}{company.contact_phone&&<><dt>{a.contactPhone}</dt><dd>{company.contact_phone}</dd></>}</dl>
+      <div className="company-supervisors"><h4>{a.supervisors}</h4>{company.supervisors?.filter(s=>s.active).length?company.supervisors.filter(s=>s.active).map(s=><div className="company-supervisor" key={s.id}><span>{s.user?.name||'—'}<small>{s.user?.email}</small></span><button className="btn ghost sm" onClick={async()=>{try{await api('/admin/ia/company-supervisors/'+s.id,{method:'PATCH',body:{active:false}});await load()}catch(e){setErr(e.message)}}}>{a.remove}</button></div>):<p className="empty-inline">{a.noSupervisors}</p>}</div>
+      {company.active&&<form className="company-assign-form" onSubmit={e=>assign(e,company.id)}><label>{a.addSupervisor}<select name="user_id" required defaultValue=""><option value="" disabled>{a.selectCompanySupervisor}</option>{accounts.filter(u=>!company.supervisors?.some(s=>Number(s.user_id)===Number(u.id)&&s.active)).map(u=><option key={u.id} value={u.id}>{u.name} · {u.email}</option>)}</select></label><button className="btn sm">{a.assign}</button><small>{a.companyAccountHelp}</small></form>}
+      {editing===company.id?<form className="admin-form-grid company-edit-form" onSubmit={e=>updateCompany(e,company)}><label>{a.companyName}<input name="name" defaultValue={company.name} required/></label><label>{a.registrationNumber}<input name="registration_number" defaultValue={company.registration_number||''}/></label><label>{a.sector}<input name="sector" defaultValue={company.sector||''}/></label><label>{a.district}<input name="district" defaultValue={company.district||''}/></label><label>{a.address}<input name="address" defaultValue={company.address||''}/></label><label>{a.contactName}<input name="contact_name" defaultValue={company.contact_name||''}/></label><label>{a.contactEmail}<input name="contact_email" type="email" defaultValue={company.contact_email||''}/></label><label>{a.contactPhone}<input name="contact_phone" defaultValue={company.contact_phone||''}/></label><button className="btn sm">{a.save}</button><button type="button" className="btn ghost sm" onClick={()=>setEditing(0)}>{a.cancel}</button></form>:<button className="btn ghost sm" onClick={()=>setEditing(company.id)}>{a.editCompany}</button>}
+      <button className="btn ghost sm" onClick={()=>setActive(company)}>{company.active?a.inactive:a.active}</button>
+    </article>)}</div>
+    {companies&&!companies.length&&<p className="empty-state">{a.noCompanies}</p>}
+  </div>;
+}

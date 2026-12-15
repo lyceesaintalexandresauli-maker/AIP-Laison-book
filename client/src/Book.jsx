@@ -5,17 +5,18 @@ import {calc} from './scoring';
 import {useT} from './i18n';
 import LangSwitch from './LangSwitch';
 import {Profile,Competences,Attendance,Weekly,Evaluation,Visit,SelfAssessment,Interview,Certificate} from './sections';
-const pages=[Profile,Competences,Attendance,Weekly,Evaluation,Visit,SelfAssessment,Interview,Certificate];
+import StructuredLogbook from './StructuredLogbook';
 export default function Book({path,title,role,onBack,onLogout}){
   const {t}=useT();
-  const tabs=t.tabs;
+  const pages=role==='learner'?[Profile,Competences,Attendance,Weekly,Evaluation,Visit,SelfAssessment,Interview,Certificate,StructuredLogbook]:[Profile,Competences,Attendance,Weekly,Evaluation,Visit,SelfAssessment,Interview,Certificate];
+  const tabs=role==='learner'?[...t.tabs,t.structuredLogbook||'IA logbook']:t.tabs;
   const label={loading:t.loading,saving:t.saving,saved:t.saved,error:t.error,offline:t.offline};
   const store=useStore(path);
   const {S,status}=store;
   const c=calc(S);
   const [tab,setTab]=useState(()=>{try{return +localStorage.getItem('iapTab')||0}catch(e){return 0}});
   const go=i=>{setTab(i);try{localStorage.setItem('iapTab',i)}catch(e){}window.scrollTo(0,0)};
-  const Page=pages[tab];
+  const Page=pages[tab]||pages[0];
   const tiles=[[t.days,c.att.n,'','#1f4e9c'],[t.hours,c.T,'h','#0a8f4a'],[t.eval,Math.round(c.tot),'/100','#fad201'],[t.final,Math.round(c.final),'/100','#0f2a5c']];
   if(status==='loading')return <p style={{padding:24}}>{t.loading}</p>;
   return <Ctx.Provider value={{...store,role}}>

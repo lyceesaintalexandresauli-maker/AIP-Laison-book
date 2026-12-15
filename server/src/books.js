@@ -75,7 +75,7 @@ r.get('/',requireAuth(['teacher','company']),async(req,res)=>{
   }).sort((a,b)=>a.name.localeCompare(b.name))});
 });
 
-const certOf=async learnerId=>one(supabase.from('certificates').select('code,issued_at,revoked_at').eq('learner_id',learnerId).maybeSingle());
+const certOf=async learnerId=>one(supabase.from('certificates').select('code,issued_at,revoked_at').eq('learner_id',learnerId).is('placement_id',null).order('issued_at',{ascending:false}).limit(1).maybeSingle());
 r.get('/me/certificate',requireAuth(['learner']),async(req,res)=>res.json({certificate:await certOf(req.user.id)}));
 r.get('/:id/certificate',requireAuth(['teacher','company']),async(req,res)=>{
   const learnerId=Number(req.params.id);

@@ -49,7 +49,7 @@ export default function Users({preset={},user}){
             {u.status==='disabled'&&<button className="btn sm" onClick={()=>patch(u,{status:'active'})}>{a.enable}</button>}
             <button className="btn ghost sm" onClick={()=>setEdit({id:u.id,name:u.name,email:u.email,role:u.role,school_id:u.school_id})}>{a.edit}</button>
             <button className="btn ghost sm" onClick={()=>{if(confirm(a.confirmReset))run(async()=>{const r=await api('/admin/users/'+u.id+'/reset-password',{method:'POST'});setSecret(r.temporaryPassword)})}}>{a.resetPw}</button>
-            {u.id!==user.id&&<button className="btn ghost sm danger" onClick={()=>{if(confirm(a.confirmDelete))run(()=>api('/admin/users/'+u.id,{method:'DELETE'}))}}>{a.delete}</button>}
+            {u.id!==user.id&&<button className="btn ghost sm danger" onClick={()=>{if(confirm(a.confirmDelete))run(()=>api('/admin/users/'+u.id,{method:'DELETE'}))}}>{a.deactivateAccount||a.delete}</button>}
           </td></tr>)}</tbody></table></div>
       <Pager page={d.page} total={d.total} size={d.size} onPage={setPage}/></>}
   </>;
