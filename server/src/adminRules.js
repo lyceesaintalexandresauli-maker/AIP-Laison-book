@@ -55,4 +55,9 @@ export function csvCell(v){
   if(/^[=+\-@\t\r]/.test(s))s="'"+s;
   return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
 }
-export const page=(q,size=25)=>{const p=Math.max(1,parseInt(q)||1);return {limit:size,offset:(p-1)*size,page:p}};
+export const page=(q,size=25)=>{
+  const raw=typeof q==='object'&&q!==null?q.page:q;
+  const parsed=(typeof raw==='string'||typeof raw==='number')?parseInt(raw,10):1;
+  const p=Math.max(1,Number.isNaN(parsed)?1:parsed);
+  return {limit:size,offset:(p-1)*size,page:p};
+};
