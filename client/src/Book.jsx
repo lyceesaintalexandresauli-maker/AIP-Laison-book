@@ -6,23 +6,8 @@ import {useT} from './i18n';
 import PortalHeader from './PortalHeader';
 import {Profile,Competences,Attendance,Weekly,Evaluation,Visit,SelfAssessment,Interview,Certificate} from './sections';
 const pages=[Profile,Competences,Attendance,Weekly,Evaluation,Visit,SelfAssessment,Interview,Certificate];
-const BOOK_ICONS=[
-  'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
-  'M4 4h16v16H4z M8 8h8 M8 12h8 M8 16h5',
-  'M4 5h16v16H4z M8 3v4 M16 3v4 M4 10h16',
-  'M4 19V5 M4 19h17 M8 16v-4m4 4V8m4 8v-6',
-  'M12 15l-3.5 2 1-4-3-3 4-.5L12 6l1.5 3.5 4 .5-3 3 1 4z',
-  'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0z M12 10a2 2 0 1 0 0-4 2 2 0 0 0 0 4',
-  'M9 11l2 2 4-4 M20 6v14H4V4h12',
-  'M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8A8.5 8.5 0 0 1 8.7 3.9a8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8z',
-  'M12 15l-3.5 2 1-4-3-3 4-.5L12 6l1.5 3.5 4 .5-3 3 1 4z M12 2v4 M5 4l3 3 M19 4l-3 3'
-];
-const initials=name=>String(name||'').trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'L';
-function BookIcon({index}){
-  return <svg className="book-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={BOOK_ICONS[index]}/></svg>;
-}
-export default function Book({path,title,role,user,viewerId,onBack,onLogout}){
-  const {t,tr}=useT();
+export default function Book({path,title,role,onBack,onLogout}){
+  const {t}=useT();
   const tabs=t.tabs;
   const label={loading:t.loading,saving:t.saving,saved:t.saved,error:t.error,offline:t.offline};
   const store=useStore(path,role,viewerId);
@@ -33,8 +18,7 @@ export default function Book({path,title,role,user,viewerId,onBack,onLogout}){
   const learnerName=isLearner?(S.l_name||user.name||title||t.learner):(S.l_name||title||t.learner);
   const c=calc(S);
   const [tab,setTab]=useState(()=>{try{return +localStorage.getItem('iapTab')||0}catch(e){return 0}});
-  const [mobileNavOpen,setMobileNavOpen]=useState(false);
-  const go=i=>{setTab(i);setMobileNavOpen(false);try{localStorage.setItem('iapTab',i)}catch(e){}window.scrollTo(0,0)};
+  const go=i=>{setTab(i);try{localStorage.setItem('iapTab',i)}catch(e){}window.scrollTo(0,0)};
   const Page=pages[tab];
   const tiles=[[t.days,c.att.n,'','#1f4e9c'],[t.hours,c.T,'h','#0a8f4a'],[t.eval,Math.round(c.tot),'/100','#fad201'],[t.final,Math.round(c.final),'/100','#0f2a5c']];
   if(status==='loading')return <p style={{padding:24}}>{t.loading}</p>;

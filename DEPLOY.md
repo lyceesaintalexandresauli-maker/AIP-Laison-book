@@ -1,7 +1,7 @@
 # Putting the system online
 
 ## 1. Supabase and application server
-Create a Supabase project, then run `iap_liaison.sql` in its SQL Editor to install the PostgreSQL schema and import the supplied data. Keep the Supabase secret key server-side; never put it in a `VITE_` variable or expose it in the browser.
+Create a Supabase project, then run `iap_liaison.sql` in its SQL Editor to install the PostgreSQL schema and import the supplied data. To upgrade an existing installation, back up the project and run `server/migrations/001_academic_ia.sql` in the Supabase SQL Editor. This additive migration preserves the six legacy tables and their rows, including `books.data` JSON and existing certificates. Keep the Supabase secret key server-side; never put it in a `VITE_` variable or expose it in the browser.
 
 For the API and web app, use a small Linux server with Docker installed.
 ```

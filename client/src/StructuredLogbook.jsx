@@ -1,0 +1,16 @@
+import {useEffect,useState} from 'react';
+import {api} from './api';
+import {useT} from './i18n';
+
+export default function StructuredLogbook(){
+  const {t}=useT(),[placements,setPlacements]=useState([]),[placementId,setPlacementId]=useState(''),[data,setData]=useState(null),[err,setErr]=useState(''),[saved,setSaved]=useState(false);
+  useEffect(()=>{api('/ia/placements').then(r=>{setPlacements(r.placements);if(r.placements[0])setPlacementId(String(r.placements[0].id))}).catch(e=>setErr(e.message))},[]);
+  useEffect(()=>{if(placementId)api('/logbooks/'+placementId).then(setData).catch(e=>setErr(e.message));else setData(null)},[placementId]);
+  const submit=async e=>{e.preventDefault();const element=e.currentTarget,form=new FormData(element);form.set('status',e.nativeEvent.submitter?.value==='draft'?'draft':'submitted');try{await api('/logbooks/'+placementId,{method:'POST',body:Object.fromEntries(form)});element.reset();setSaved(true);setData(await api('/logbooks/'+placementId))}catch(x){setErr(x.message)}};
+  return <div className="structured-logbook"><h2>{t.structuredLogbook||'Industrial attachment logbook'}</h2>{err&&<p className="err">{err}</p>}{saved&&<p className="okmsg">{t.saved||'Saved'}</p>}
+    {!placements.length?<p>{t.noPlacement||'No active industrial attachment placement is assigned to your account.'}</p>:<><label className="structured-placement">{t.placement||'Placement'}<select value={placementId} onChange={e=>setPlacementId(e.target.value)}>{placements.map(p=><option key={p.id} value={p.id}>{p.program?.name} · {p.company?.name||t.noCompany||'No company'}</option>)}</select></label>
+      {data&&<><div className="structured-summary"><span>{t.entries||'Entries'} <b>{data.summary.entries}</b></span><span>{t.pending||'Pending'} <b>{data.summary.pending}</b></span><span>{t.approved||'Approved'} <b>{data.summary.approved}</b></span><span>{t.hours||'Hours'} <b>{data.summary.hours}</b></span></div>
+      {!['completed','cancelled'].includes(data.placement.status)&&<form className="structured-entry-form" onSubmit={submit}><h3>{t.addEntry||'Add daily activity'}</h3><label>{t.date||'Date'}<input type="date" name="entry_date" required/></label><label>{t.week||'Week'}<input type="number" name="week_number" min="1" max="53"/></label><label>{t.title||'Title'}<input name="title" maxLength="160" required/></label><label>{t.hours||'Hours'}<input type="number" name="hours" min="0" max="24" step="0.25" required/></label><label className="wide">{t.activity||'Activity description'}<textarea name="activity" rows="4" required/></label><div className="structured-actions"><button className="btn ghost" type="submit" name="status" value="draft">{t.saveDraft||'Save draft'}</button><button className="btn" type="submit">{t.submitEntry||'Submit for review'}</button></div></form>}
+      <div className="academic-records">{data.entries.map(entry=><article className="structured-entry" key={entry.id}><div className="company-card-heading"><h3>{entry.title}</h3><span className="badge">{entry.status}</span></div><p>{entry.entry_date} · {entry.hours} {t.hours||'hours'}</p><p>{entry.activity}</p>{entry.feedback&&<p className="review-history">{entry.feedback}</p>}</article>)}</div></>}</>}
+  </div>;
+}

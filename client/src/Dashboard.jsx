@@ -2,9 +2,12 @@ import {useState,useEffect} from 'react';
 import {api} from './api';
 import {useT} from './i18n';
 import PortalHeader from './PortalHeader';
+import Supervision from './Supervision';
+
 export default function Dashboard({user,onOpen,onLogout}){
   const {t,tr}=useT();
-  const [rows,setRows]=useState(null);const [err,setErr]=useState('');
+  const [rows,setRows]=useState(null);
+  const [err,setErr]=useState('');
   useEffect(()=>{api('/books').then(r=>setRows(r.learners)).catch(e=>setErr(e.message))},[]);
   const totalDays=(rows||[]).reduce((sum,learner)=>sum+(+learner.days_recorded||0),0);
   const totalHours=(rows||[]).reduce((sum,learner)=>sum+(+learner.hours||0),0);
@@ -16,7 +19,8 @@ function SupervisorHub({user,rows,err,onOpen,onLogout,t,tr,totalDays,totalHours,
   const isCompany=user.role==='company';
   const roleLabel=isCompany?t.company:t.teacher;
   const dashboardLabel=tr(isCompany?'Company supervisor dashboard':'Teacher dashboard');
-  const [query,setQuery]=useState(''),[mobileNavOpen,setMobileNavOpen]=useState(false);
+  const [query,setQuery]=useState('');
+  const [mobileNavOpen,setMobileNavOpen]=useState(false);
   const search=query.trim().toLocaleLowerCase();
   const visible=(rows||[]).filter(learner=>!search||[learner.name,learner.email,learner.trade].some(value=>String(value||'').toLocaleLowerCase().includes(search)));
   const recent=[...(rows||[])].filter(learner=>learner.updated_at).sort((a,b)=>new Date(b.updated_at)-new Date(a.updated_at)).slice(0,5);
@@ -46,6 +50,7 @@ function SupervisorHub({user,rows,err,onOpen,onLogout,t,tr,totalDays,totalHours,
         <div className="tile" style={{'--c':'#e6a544'}}><span>{t.hoursShort}</span><b>{rows?totalHours:'–'}</b></div>
         <div className="tile" style={{'--c':'#6378c9'}}><span>{t.finalShort}</span><b>{rows?completed:'–'}</b></div>
       </div>
+      <Supervision/>
       <div className="teacher-dashboard-grid">
         <section className="panel teacher-learners-panel" id="teacher-learners">
           <div className="panel-heading"><div><span className="eyebrow">{roleLabel}</span><h2>{t.myLearners}</h2></div>{rows&&<span className="result-count">{rows.length}</span>}</div>
