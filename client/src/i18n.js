@@ -1,7 +1,7 @@
 import {createContext,useContext} from 'react';
 import RW from './rw.json';
 const D={
- en:{title:'IAP Liaison Book',sub:'Rwanda TVET Board · 2025',login:'Log in',create:'Create account',haveAcc:'I already have an account',newAcc:'Create a new account',
+ en:{title:'IAP Liaison Book',studentDetails:'Student details',sub:'School · Industrial Attachment Programme · 2025',login:'Log in',create:'Create account',haveAcc:'I already have an account',newAcc:'Create a new account',
   name:'Full name',iam:'I am a',email:'Email',password:'Password',school:'School',choose:'Choose your school',wait:'Please wait…',
   learner:'Learner',teacher:'School supervisor (teacher)',company:'Company supervisor',pending:'Account created. The administrator must approve it before you can log in.',
   logout:'Log out',back:'Back to learners',print:'Print this page',clear:'Clear all entries',myLearners:'My learners',open:'Open book',trade:'Trade',last:'Last update',
@@ -10,7 +10,7 @@ const D={
   approvals:'Teachers waiting for approval',approve:'Approve',reject:'Reject',none:'None',
   tabs:['Profile','Competences','Attendance','Weekly reports','Company evaluation','School visit','Self-assessment','Interview and marks','Certificate'],
   days:'Days recorded',hours:'Hours worked',eval:'Company evaluation',final:'Final IAP mark',saved:'All changes saved',saving:'Saving…',loading:'Loading…',error:'Could not save. Check your connection.',schoolType:'Type or choose your school',schoolHelp:'Not in the list? Type the full name of your school.',unverified:'Not verified',verify:'Verify',importTitle:'Import schools',importHelp:'One school per line: Name; District (district is optional).',import:'Import',imported:'Imported',offline:'Offline: your work is saved on this device and will upload when the internet returns.',reports:'National report',allDistricts:'All districts',exportXlsx:'Download Excel',started:'Started',withMark:'With final mark',avgHours:'Avg hours',avgFinal:'Avg final mark',activity:'Recent activity',when:'When',who:'Who',action:'Action',hoursShort:'Hours',finalShort:'Final mark',verifyTitle:'Certificate check',companyName:'Company',dates:'Period',valid:'This certificate is valid.',invalid:'No certificate found with this code. It may be false.',issuedOn:'Issued on',checking:'Checking…'},
- rw:{title:'Igitabo cy’Ihuza (IAP)',sub:'RTB · Rwanda TVET Board · 2025',login:'Kwinjira',create:'Fungura konti',haveAcc:'Mfite konti',newAcc:'Fungura konti nshya',
+ rw:{title:'Igitabo cy’Ihuza (IAP)',studentDetails:'Umwirondoro w’umunyeshuri',sub:'Ishuri · IAP · 2025',login:'Kwinjira',create:'Fungura konti',haveAcc:'Mfite konti',newAcc:'Fungura konti nshya',
   name:'Amazina yose',iam:'Ndi',email:'Imeri',password:'Ijambo ry’ibanga',school:'Ishuri',choose:'Hitamo ishuri ryawe',wait:'Tegereza…',
   learner:'Umunyeshuri',teacher:'Umwarimu ukurikirana (ishuri)',company:'Umukozi ukurikirana (ikigo)',pending:'Konti yafunguwe. Admin agomba kuyemeza mbere y’uko winjira.',
   logout:'Gusohoka',back:'Subira ku banyeshuri',print:'Sohora urupapuro',clear:'Siba ibyanditse byose',myLearners:'Abanyeshuri banjye',open:'Fungura igitabo',trade:'Umwuga',last:'Ivugurura rya nyuma',

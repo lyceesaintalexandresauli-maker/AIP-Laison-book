@@ -1,6 +1,6 @@
 import {useT} from '../i18n';
 const E={
- title:'Administration',adminRole:'RTB administrator',loading:'Loading…',all:'All',save:'Save',cancel:'Cancel',close:'Close',edit:'Edit',delete:'Delete',create:'Create',prev:'Previous',next:'Next',search:'Search',none:'None',yes:'Yes',no:'No',
+ title:'Administration',adminRole:'School administrator',menu:'Menu',logout:'Log out',loading:'Loading…',all:'All',save:'Save',cancel:'Cancel',close:'Close',edit:'Edit',delete:'Delete',create:'Create',prev:'Previous',next:'Next',search:'Search',none:'None',yes:'Yes',no:'No',
  nav_overview:'Overview',nav_users:'Users',nav_schools:'Schools',nav_learners:'Learners',nav_certificates:'Certificates',nav_reports:'Reports',nav_settings:'Settings',nav_activity:'Activity log',
  needsAttention:'Needs your attention',allClear:'Nothing needs attention.',review:'Review',pendingTeachers:'Teachers waiting for approval',unverifiedSchools:'Schools typed by users, not yet verified',failedLogins:'Failed logins in the last 24 hours',
  accounts:'Accounts',learners:'Learners',teachers:'Teachers',companies:'Company supervisors',admins:'Administrators',disabled:'Disabled accounts',
@@ -25,7 +25,7 @@ const E={
  banner_maintenance:'The system is under maintenance. Only administrators can use it now.'
 };
 const R={
- title:'Ubuyobozi',adminRole:'Umuyobozi wa RTB',loading:'Birimo gufunguka…',all:'Byose',save:'Bika',cancel:'Reka',close:'Funga',edit:'Hindura',delete:'Siba',create:'Kora',prev:'Ibibanza',next:'Ibikurikira',search:'Shakisha',none:'Nta na kimwe',yes:'Yego',no:'Oya',
+ title:'Ubuyobozi',adminRole:'Umuyobozi w’ishuri',menu:'Ibikubiyemo',logout:'Sohoka',loading:'Birimo gufunguka…',all:'Byose',save:'Bika',cancel:'Reka',close:'Funga',edit:'Hindura',delete:'Siba',create:'Kora',prev:'Ibibanza',next:'Ibikurikira',search:'Shakisha',none:'Nta na kimwe',yes:'Yego',no:'Oya',
  nav_overview:'Incamake',nav_users:'Abakoresha',nav_schools:'Amashuri',nav_learners:'Abanyeshuri',nav_certificates:'Ibyemezo',nav_reports:'Raporo',nav_settings:'Igenamiterere',nav_activity:'Ibyakozwe (log)',
  needsAttention:'Bikeneye kwitabwaho',allClear:'Nta kintu gikeneye kwitabwaho.',review:'Reba',pendingTeachers:'Abarimu bategereje kwemezwa',unverifiedSchools:'Amashuri yanditswe n’abakoresha, atarasuzumwa',failedLogins:'Kwinjira kwanze mu masaha 24',
  accounts:'Konti',learners:'Abanyeshuri',teachers:'Abarimu',companies:'Abakurikirana mu bigo',admins:'Abayobozi',disabled:'Konti zahagaritswe',

@@ -1,5 +1,6 @@
 import {useState,useEffect,useRef,useCallback} from 'react';
 import {api} from './api';
+import {canEditBookField} from './bookPermissions';
 const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
 const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 
@@ -7,8 +8,8 @@ const write=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 // - Every edit is kept in `pend` (also in localStorage) until the server confirms it.
 // - Only the changed fields are sent (PATCH), so a supervisor's edits are never overwritten.
 // - A full copy of the book is cached on the device, so it opens offline.
-export function useStore(path){
-  const pk='iapPend:'+path,ck='iapCache:'+path;
+export function useStore(path,role,viewerId){
+  const pk='iapPend:'+viewerId+':'+role+':'+path,ck='iapCache:'+viewerId+':'+role+':'+path;
   const [S,setS]=useState({});
   const [status,setStatus]=useState('loading');
   const pend=useRef({});
@@ -41,11 +42,12 @@ export function useStore(path){
   useEffect(()=>{
     let live=true;
     const saved=read(pk,{pend:{},replace:false});
-    pend.current=saved.pend||{};replace.current=!!saved.replace;
+    pend.current=Object.fromEntries(Object.entries(saved.pend||{}).filter(([key])=>canEditBookField(role,key)));
+    replace.current=!!saved.replace&&role==='learner';
     setStatus('loading');
     api(path).then(r=>{
       if(!live)return;
-      const base=replace.current?{}:(r.data||{});
+      const base=r.data||{};
       const merged={...base,...pend.current};
       setS(merged);write(ck,merged);
       if(Object.keys(pend.current).length||replace.current)flush();else setStatus('saved');
@@ -58,16 +60,21 @@ export function useStore(path){
     const on=()=>flush();
     window.addEventListener('online',on);
     return()=>{live=false;clearTimeout(timer.current);window.removeEventListener('online',on)};
-  },[path]);
+  },[path,role,viewerId]);
 
   const set=(k,v)=>{
+    if(!canEditBookField(role,k))return;
     pend.current[k]=v;write(pk,{pend:pend.current,replace:replace.current});
     setS(p=>{const n={...p,[k]:v};write(ck,n);return n});
     setStatus(navigator.onLine?'saving':'offline');later();
   };
   const reset=()=>{
-    pend.current={};replace.current=true;write(pk,{pend:{},replace:true});
-    setS({});write(ck,{});later(0);
+    const changes=Object.fromEntries(Object.keys(S).filter(key=>canEditBookField(role,key))
+      .map(key=>[key,typeof S[key]==='boolean'?false:'']));
+    pend.current={...pend.current,...changes};replace.current=false;
+    write(pk,{pend:pend.current,replace:false});
+    setS(previous=>{const next={...previous,...changes};write(ck,next);return next});
+    setStatus(navigator.onLine?'saving':'offline');later(0);
   };
   return {S,status,set,reset,path};
 }

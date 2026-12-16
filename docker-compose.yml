@@ -12,7 +12,7 @@ services:
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-http://localhost}
       ADMIN_EMAIL: ${ADMIN_EMAIL:?set ADMIN_EMAIL in .env}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
-      RTB_API_KEY: ${RTB_API_KEY:-}
+      SCHOOL_API_KEY: ${SCHOOL_API_KEY:-}
       TRUST_PROXY: "true"
   web:
     build: ./client

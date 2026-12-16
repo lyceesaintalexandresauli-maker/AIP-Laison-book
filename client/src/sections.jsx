@@ -105,12 +105,10 @@ export function Interview(){
 export function Certificate(){
   const {S,path,role}=useS();
   const {tr}=useT();
-  const [cert,setCert]=useState(undefined),[qr,setQr]=useState(''),[err,setErr]=useState(''),[busy,setBusy]=useState(false);
+  const [cert,setCert]=useState(undefined),[qr,setQr]=useState('');
   useEffect(()=>{api(path+'/certificate').then(r=>setCert(r.certificate)).catch(()=>setCert(null))},[path]);
   const url=cert?`${location.origin}${location.pathname}#/verify/${cert.code}`:'';
   useEffect(()=>{if(url)QRCode.toDataURL(url,{margin:1,width:160}).then(setQr).catch(()=>setQr(''));else setQr('')},[url]);
-  const issue=async()=>{setErr('');setBusy(true);
-    try{const r=await api(path+'/certificate',{method:'POST'});setCert(r.certificate)}catch(e){setErr(e.message)}setBusy(false)};
   const U=({v})=><u>{v||''}</u>;
   const printIt=()=>{document.body.classList.add('pc');window.print();document.body.classList.remove('pc')};
   return <>
@@ -121,10 +119,8 @@ export function Certificate(){
         {qr&&!cert.revoked_at&&<div className="qr"><img src={qr} alt="QR" width="110" height="110"/><small><Tx>Certificate code</Tx>: {cert.code}</small></div>}
         <div style={{textAlign:'right'}}><Tx>Name, signature and stamp</Tx><br/><b><Tx>TVET provider</Tx></b></div></div></div>
     <div className="np" style={{textAlign:'center',marginTop:14}}>
-      {cert===undefined?null:cert?.revoked_at?<p className="err" role="alert">{tr('This certificate has been withdrawn by RTB and is not valid.')}</p>:cert?<p className="okmsg">✔ {tr('Certificate issued')} · {tr('Scan to verify')}</p>
-        :role==='teacher'?<button className="btn" disabled={busy} onClick={issue}>{tr('Issue certificate')}</button>
-        :<p className="sub" style={{margin:'0 auto'}}>{tr('Not issued yet')}. {tr('Only the school supervisor can issue the certificate, after the learner completes the program.')}</p>}
-      {err&&<p className="err" role="alert">{err}</p>}
+      {cert===undefined?null:cert?.revoked_at?<p className="err" role="alert">{tr('This certificate has been withdrawn by the school and is not valid.')}</p>:cert?<p className="okmsg">✔ {tr('Certificate issued')} · {tr('Scan to verify')}</p>
+        :<p className="sub" style={{margin:'0 auto'}}>{tr('Not issued yet')}. {role==='teacher'?tr('Certificate issuance is not available for your role.'):tr('Only the school supervisor can issue the certificate, after the learner completes the program.')}</p>}
       <p><button className="btn ghost" onClick={printIt}>{tr('Print certificate')}</button></p></div>
   </>;
 }

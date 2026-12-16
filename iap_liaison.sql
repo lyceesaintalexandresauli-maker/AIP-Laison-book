@@ -232,14 +232,7 @@ CREATE TABLE schools (
 --
 
 INSERT INTO schools (id, name, district, created_at, verified) VALUES
-(1, 'Lycée Saint Alexandre Sauli de Muhura', NULL, '2026-11-18 08:59:39', TRUE),
-(3, 'IPRC Kigali', NULL, '2026-11-18 08:59:39', TRUE),
-(4, 'IPRC Musanze', NULL, '2026-11-18 08:59:39', TRUE),
-(5, 'IPRC Huye', NULL, '2026-11-18 08:59:39', TRUE),
-(7, 'IPRC Karongi', NULL, '2026-11-18 08:59:39', TRUE),
-(8, 'IPRC Ngoma', NULL, '2026-11-18 08:59:39', TRUE),
-(10, 'IPRC Kitabi', NULL, '2026-11-18 08:59:39', TRUE),
-(166, 'IPRC Tumba', NULL, '2026-11-23 05:41:47', TRUE);
+(1, 'Lycée Saint Alexandre Sauli de Muhura', NULL, '2026-11-18 08:59:39', TRUE);
 
 -- --------------------------------------------------------
 
@@ -257,7 +250,7 @@ CREATE TABLE settings (
 --
 
 INSERT INTO settings (k, v) VALUES
-('allow_new_schools', '1'),
+('allow_new_schools', '0'),
 ('announcement', ''),
 ('maintenance', '0'),
 ('registration_open', '1');
@@ -287,7 +280,7 @@ INSERT INTO users (id, name, email, password_hash, role, created_at, school_id, 
 (2, 'Ishimwe Kalim', 'kalimishimwe1@gmail.com', '$2a$10$R1leKL5debEtbacCAbN6ZeyvOiM8hM84WEFlEjYc7ZWkbVptuhg02', 'learner', '2026-11-18 08:59:51', 1, 'active'),
 (3, 'Kwizera', 'kwizera@gmail.com', '$2a$10$N.0a4F5hgygEz2r0iVG/t..CwgKTdrj0kq8vpadloUI54uFh7eXEm', 'teacher', '2026-11-18 09:21:43', 1, 'active'),
 (4, 'kalim', 'kalim1@gmail.com', '$2a$10$9Zujtia8.4Za3s9lq9SMAuTYywUqSpfjbYNRzIckhT2F303LJ7CEu', 'company', '2026-11-18 09:22:46', NULL, 'active'),
-(5, 'RTB Administrator', 'admin@example.com', '$2a$10$uPzYxZglbzM5F76JqFE69..tVvClqlZ6ZtfbN0epyqbahCAlk9TUC', 'admin', '2026-11-19 07:38:56', NULL, 'active'),
+(5, 'School Administrator', 'admin@example.com', '$2a$10$uPzYxZglbzM5F76JqFE69..tVvClqlZ6ZtfbN0epyqbahCAlk9TUC', 'admin', '2026-11-19 07:38:56', NULL, 'active'),
 (6, 'Severain', 'severain@gmail.com', '$2a$10$YhaTA2/9BWo1mnGj2MNb7uKCWYsGXS58K.JseK/1WbZATOTd7EoRS', 'teacher', '2026-11-23 05:58:24', 1, 'active'),
 (7, 'Ishimwe', 'ishimwe1@gmail.com', '$2a$10$wkSiQtlYLS8a43gnf6lC9uLEYj1YyvxgHg6mP83wA7ESNjZkRw7rW', 'company', '2026-12-11 13:38:49', NULL, 'active'),
 (8, 'Placide', 'placide12@gmail.com', '$2a$10$pnp2Sv/2hvl1S24Ej.DhNeW9h.dLnt7.KgySkSPLdKbXdTN0sVy8G', 'learner', '2026-12-11 13:40:04', 1, 'active'),

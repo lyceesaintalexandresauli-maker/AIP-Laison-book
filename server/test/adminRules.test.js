@@ -38,6 +38,8 @@ test('search terms and csv cells are made safe',()=>{
 });
 test('paging',()=>{
   assert.deepEqual(page('3',25),{limit:25,offset:50,page:3});
+  assert.deepEqual(page(Object.assign(Object.create(null),{page:'3'}),25),{limit:25,offset:50,page:3});
   assert.deepEqual(page('-4',25),{limit:25,offset:0,page:1});
   assert.deepEqual(page(undefined,10),{limit:10,offset:0,page:1});
+  assert.deepEqual(page({page:[]},10),{limit:10,offset:0,page:1});
 });

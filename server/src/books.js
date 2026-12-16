@@ -1,9 +1,9 @@
 import {Router} from 'express';
-import crypto from 'node:crypto';
-import {audit,one,result,rows} from './db.js';
+import {audit,one,rows} from './db.js';
 import {supabase} from './supabase.js';
 import {requireAuth} from './auth.js';
 import {summarize} from './scoring.js';
+import {canEditBookField,forbiddenBookFields} from './bookPermissions.js';
 
 const r=Router();
 const clean=value=>value&&typeof value==='object'&&!Array.isArray(value)?value:null;
@@ -12,22 +12,13 @@ const parse=value=>typeof value==='string'?JSON.parse(value):value;
 const accessColumn=user=>user.role==='teacher'?'school_email':'company_email';
 
 async function owned(user,learnerId){
-  const book=await one(supabase.from('books').select('data').eq('learner_id',learnerId).eq(accessColumn(user),user.email).maybeSingle());
-  if(!book)return null;
   if(user.role==='teacher'){
-    const learner=await one(supabase.from('users').select('school_id').eq('id',learnerId).eq('role','learner').maybeSingle());
+    if(!user.school_id)return null;
+    const learner=await one(supabase.from('users').select('id,school_id').eq('id',learnerId).eq('role','learner').eq('school_id',user.school_id).maybeSingle());
     if(!learner||learner.school_id!==user.school_id)return null;
+    return one(supabase.from('books').select('data').eq('learner_id',learnerId).maybeSingle());
   }
-  return book;
-}
-
-async function storeBook(learnerId,data){
-  const summary=summarize(data);
-  return result(supabase.from('books').upsert({
-    learner_id:learnerId,data,
-    school_email:mail(data.p_supmail),company_email:mail(data.c_supmail),
-    days_recorded:summary.days,hours:summary.hours,eval_score:summary.evalScore,final_mark:summary.finalMark
-  },{onConflict:'learner_id'}));
+  return one(supabase.from('books').select('data').eq('learner_id',learnerId).eq(accessColumn(user),user.email).maybeSingle());
 }
 
 async function saveMerged(learnerId,changes){
@@ -46,10 +37,21 @@ async function saveMerged(learnerId,changes){
   throw new Error('The book changed repeatedly while saving. Please retry.');
 }
 
-async function apply(learnerId,body,res){
+async function apply(learnerId,body,res,role){
   const full=clean(body?.data),changes=clean(body?.changes);
   if(!full&&!changes)return res.status(400).json({error:'Invalid data.'});
-  const saved=full?(await storeBook(learnerId,full),true):await saveMerged(learnerId,changes);
+  const updates=full||changes;
+  if(full&&role!=='learner')return res.status(403).json({error:'Your role cannot replace this book.'});
+  if(forbiddenBookFields(role,updates).length)return res.status(403).json({error:'Your role cannot edit one or more of these book fields.'});
+  let safeChanges=updates;
+  if(full&&!Object.keys(full).length){
+    const book=await one(supabase.from('books').select('data').eq('learner_id',learnerId).maybeSingle());
+    if(!book)return res.status(404).json({error:'Book not found.'});
+    const data=parse(book.data||{});
+    safeChanges=Object.fromEntries(Object.keys(data).filter(key=>canEditBookField(role,key))
+      .map(key=>[key,typeof data[key]==='boolean'?false:'']));
+  }
+  const saved=await saveMerged(learnerId,safeChanges);
   if(!saved)return res.status(404).json({error:'Book not found.'});
   res.json({ok:true});
 }
@@ -58,20 +60,29 @@ r.get('/me',requireAuth(['learner']),async(req,res)=>{
   const book=await one(supabase.from('books').select('data').eq('learner_id',req.user.id).maybeSingle());
   res.json({data:book?.data||{}});
 });
-r.put('/me',requireAuth(['learner']),(req,res)=>apply(req.user.id,req.body,res));
-r.patch('/me',requireAuth(['learner']),(req,res)=>apply(req.user.id,req.body,res));
+r.put('/me',requireAuth(['learner']),(req,res)=>apply(req.user.id,req.body,res,'learner'));
+r.patch('/me',requireAuth(['learner']),(req,res)=>apply(req.user.id,req.body,res,'learner'));
 
 r.get('/',requireAuth(['teacher','company']),async(req,res)=>{
-  const column=accessColumn(req.user);
-  const books=await rows(supabase.from('books').select('learner_id,updated_at,days_recorded,hours,final_mark,data').eq(column,req.user.email));
-  const learnerIds=books.map(book=>book.learner_id);
-  if(!learnerIds.length)return res.json({learners:[]});
-  let learners=await rows(supabase.from('users').select('id,name,email,school_id').in('id',learnerIds).eq('role','learner'));
-  if(req.user.role==='teacher')learners=learners.filter(learner=>learner.school_id===req.user.school_id);
+  let learners,books;
+  if(req.user.role==='teacher'){
+    if(!req.user.school_id)return res.json({learners:[]});
+    learners=await rows(supabase.from('users').select('id,name,email,school_id').eq('role','learner').eq('school_id',req.user.school_id));
+    const learnerIds=learners.map(learner=>learner.id);
+    books=learnerIds.length
+      ?await rows(supabase.from('books').select('learner_id,updated_at,days_recorded,hours,final_mark,data').in('learner_id',learnerIds))
+      :[];
+  }else{
+    books=await rows(supabase.from('books').select('learner_id,updated_at,days_recorded,hours,final_mark,data').eq(accessColumn(req.user),req.user.email));
+    const learnerIds=books.map(book=>book.learner_id);
+    learners=learnerIds.length
+      ?await rows(supabase.from('users').select('id,name,email,school_id').in('id',learnerIds).eq('role','learner'))
+      :[];
+  }
   const byId=new Map(books.map(book=>[book.learner_id,book]));
   res.json({learners:learners.map(learner=>{
     const book=byId.get(learner.id);
-    return {id:learner.id,name:learner.name,email:learner.email,updated_at:book.updated_at,days_recorded:book.days_recorded,hours:book.hours,final_mark:book.final_mark,trade:book.data?.l_trade??null};
+    return {id:learner.id,name:learner.name,email:learner.email,updated_at:book?.updated_at??null,days_recorded:book?.days_recorded??0,hours:book?.hours??0,final_mark:book?.final_mark??null,trade:book?.data?.l_trade??null};
   }).sort((a,b)=>a.name.localeCompare(b.name))});
 });
 
@@ -82,21 +93,8 @@ r.get('/:id/certificate',requireAuth(['teacher','company']),async(req,res)=>{
   if(!(await owned(req.user,learnerId)))return res.status(404).json({error:'Learner not found.'});
   res.json({certificate:await certOf(learnerId)});
 });
-r.post('/:id/certificate',requireAuth(['teacher']),async(req,res)=>{
-  const learnerId=Number(req.params.id),book=await owned(req.user,learnerId);
-  if(!book)return res.status(404).json({error:'Learner not found.'});
-  const old=await certOf(learnerId);
-  if(old)return res.json({certificate:old});
-  const data=parse(book.data);
-  const snapshot={name:data.l_name,school:data.p_name,trade:data.l_trade,rqf:data.l_rqf,company:data.c_name,start:data.d_start,end:data.d_end};
-  if(!snapshot.name||!snapshot.school||!snapshot.trade||!snapshot.company||!snapshot.start||!snapshot.end)
-    return res.status(400).json({error:'The learner must first fill name, school, trade, company and the start and end dates in Profile and Competences.'});
-  const code=crypto.randomBytes(5).toString('hex').toUpperCase();
-  await result(supabase.from('certificates').insert({code,learner_id:learnerId,issued_by:req.user.id,snapshot}));
-  await audit(req,'certificate_issued','learner '+learnerId+' code '+code);
-  res.status(201).json({certificate:await certOf(learnerId)});
-});
-
+r.post('/:id/certificate',requireAuth(['teacher']),(_req,res)=>
+  res.status(403).json({error:'Your role cannot issue certificates.'}));
 r.get('/:id',requireAuth(['teacher','company']),async(req,res)=>{
   const book=await owned(req.user,Number(req.params.id));
   if(!book)return res.status(404).json({error:'Learner not found.'});
@@ -108,9 +106,10 @@ const edit=async(req,res)=>{
   if(!(await owned(req.user,learnerId)))return res.status(404).json({error:'Learner not found.'});
   const changes=clean(req.body?.changes);
   if(!changes)return res.status(400).json({error:'Send {changes}.'});
-  delete changes.p_supmail;delete changes.c_supmail;
+  if(forbiddenBookFields(req.user.role,changes).length)
+    return res.status(403).json({error:'Your role cannot edit one or more of these book fields.'});
   await audit(req,'book_edited','learner '+req.params.id);
-  return apply(learnerId,{changes},res);
+  return apply(learnerId,{changes},res,req.user.role);
 };
 r.put('/:id',requireAuth(['teacher','company']),edit);
 r.patch('/:id',requireAuth(['teacher','company']),edit);

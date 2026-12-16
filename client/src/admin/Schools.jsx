@@ -21,7 +21,7 @@ export default function Schools(){
         <button className="btn" style={{marginTop:10}}>{a.create}</button></form>
       <form className="card-form" onSubmit={e=>{e.preventDefault();run(()=>api('/admin/schools/import',{method:'POST',body:{text:imp}}),r=>`${a.imported}: ${r.added} + ${r.updated}`).then(()=>setImp(''))}}>
         <h3>{a.importTitle}</h3><p><small>{a.importHelp}</small></p>
-        <textarea rows="4" value={imp} onChange={e=>setImp(e.target.value)} placeholder="IPRC Kigali; Nyarugenge"/>
+        <textarea rows="4" value={imp} onChange={e=>setImp(e.target.value)} placeholder="School name; District"/>
         <button className="btn" style={{marginTop:10}}>{a.import}</button></form></div>
     {edit&&<form className="card-form" onSubmit={e=>{e.preventDefault();run(async()=>{await api('/admin/schools/'+edit.id,{method:'PATCH',body:{name:edit.name,district:edit.district,verified:edit.verified}});setEdit(null)})}}>
       <div className="grid"><label>{a.schoolName}<input value={edit.name} onChange={e=>setEdit({...edit,name:e.target.value})} required/></label>

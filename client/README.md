@@ -1,6 +1,6 @@
 # TVET IAP Liaison Book (React)
 
-React + Vite version of the Rwanda TVET Board Industrial Attachment Program Liaison Book (2025).
+React + Vite version of the school Industrial Attachment Program Liaison Book (2025).
 
 ## Run
 ```

@@ -45,7 +45,7 @@ export const isUniqueViolation=error=>error?.code==='23505';
 export async function initializeSupabase(){
   const defaults=Object.entries(DEFAULTS).map(([k,v])=>({k,v}));
   await result(supabase.from('settings').upsert(defaults,{onConflict:'k',ignoreDuplicates:true}));
-  const starterSchools=['Lycée Saint Alexandre Sauli de Muhura','Collège Saint Marie Zaccarie','IPRC Kigali','IPRC Musanze','IPRC Huye','IPRC Tumba','IPRC Karongi','IPRC Ngoma','IPRC Gishari','IPRC Kitabi'];
+  const starterSchools=['Lycée Saint Alexandre Sauli de Muhura'];
   for(const name of starterSchools)await result(supabase.from('schools').upsert({name,verified:true},{onConflict:'name',ignoreDuplicates:true}));
 
   const {ADMIN_EMAIL,ADMIN_PASSWORD}=process.env;
@@ -55,7 +55,7 @@ export async function initializeSupabase(){
   const admin=await one(supabase.from('users').select('id').eq('role','admin').limit(1).maybeSingle());
   if(admin)return;
   await result(supabase.from('users').insert({
-    name:'RTB Administrator',email:ADMIN_EMAIL.trim().toLowerCase(),
+    name:'School Administrator',email:ADMIN_EMAIL.trim().toLowerCase(),
     password_hash:await bcrypt.hash(ADMIN_PASSWORD,10),role:'admin',status:'active'
   }));
   console.log('Admin account created for '+ADMIN_EMAIL);

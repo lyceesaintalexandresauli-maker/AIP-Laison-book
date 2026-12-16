@@ -36,8 +36,8 @@ Copy `backups/` to a second machine or storage regularly. Test a restore (`./scr
 - [ ] HTTPS working; Supabase secret key is only configured on the API server
 - [ ] Admin password changed after first login; only 1-2 people know it
 - [ ] Backups run and a restore has been tested
-- [ ] Reviewed the Kinyarwanda text with RTB / a teacher
-- [ ] RTB confirmed the marking weights and the certificate wording
+- [ ] Reviewed the Kinyarwanda text with school staff / a teacher
+- [ ] School administrators confirmed the marking weights and certificate wording
 - [ ] Pilot in 1-3 schools for at least one full IAP period
 - [ ] Privacy: the system holds names, phones and emails of learners (many under 18). Rwanda's data-protection law (Law N° 058/2021) applies. Confirm with a legal adviser or the National Cyber Security Authority: the legal basis and consent of parents/guardians, how long data is kept, and whether data may be hosted outside Rwanda (transfer abroad is restricted). Hosting inside Rwanda is the safest choice.
 - [ ] Decide who may see which data and write it in a short policy for schools
@@ -48,5 +48,5 @@ git pull && docker compose up -d --build
 ```
 Database schema changes must be applied to Supabase separately. Take a backup first.
 
-## 6. Giving RTB's systems access
-Set `RTB_API_KEY` in `.env`. RTB calls `GET https://your-domain/api/integration/summary` with header `x-api-key: <key>` and gets school totals as JSON (no personal data).
+## 6. Giving school systems access
+Set `SCHOOL_API_KEY` in `.env`. A school system can call `GET https://your-domain/api/integration/summary` with header `x-api-key: <key>` and get school totals as JSON (no personal data).

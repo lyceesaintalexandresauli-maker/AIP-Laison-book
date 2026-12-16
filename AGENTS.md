@@ -30,4 +30,4 @@ The visible Git history has only a few short, informal subjects and no establish
 
 ## Configuration and Data Safety
 
-Copy `server/.env.example` to `server/.env` for local secrets. Keep Supabase service keys, `JWT_SECRET`, admin credentials, and optional `RTB_API_KEY` on the server; never expose them through `VITE_` variables or commit `.env` files. Use a non-default random JWT secret outside local development.
+Copy `server/.env.example` to `server/.env` for local secrets. Keep Supabase service keys, `JWT_SECRET`, admin credentials, and optional `SCHOOL_API_KEY` on the server; never expose them through `VITE_` variables or commit `.env` files. Use a non-default random JWT secret outside local development.

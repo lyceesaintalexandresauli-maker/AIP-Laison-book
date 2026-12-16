@@ -89,7 +89,7 @@ export default r;
 
 export const integration=Router();
 integration.get('/summary',async(req,res)=>{
-  const key=process.env.RTB_API_KEY;
+  const key=process.env.SCHOOL_API_KEY;
   const supplied=Buffer.from(String(req.headers['x-api-key']||'')),expected=Buffer.from(String(key||''));
   if(!key||supplied.length!==expected.length||!crypto.timingSafeEqual(supplied,expected))return res.status(401).json({error:'Invalid API key.'});
   res.json({generated_at:new Date().toISOString(),schools:await schoolRows(String(req.query.district||''))});
