@@ -1,7 +1,7 @@
 # Putting the system online
 
 ## 1. Supabase and application server
-Create a Supabase project, then run `iap_liaison.sql` in its SQL Editor to install the PostgreSQL schema and import the supplied data. To upgrade an existing installation, back up the project and run `server/migrations/001_academic_ia.sql` in the Supabase SQL Editor. This additive migration preserves the six legacy tables and their rows, including `books.data` JSON and existing certificates. Keep the Supabase secret key server-side; never put it in a `VITE_` variable or expose it in the browser.
+Create a Supabase project, then run `iap_liaison.sql` in its SQL Editor to install the PostgreSQL schema and import the supplied data. To upgrade an existing installation, back up the project and run `server/migrations/001_academic_ia.sql` followed by `supabase/migrations/20261216140000_create_teacher_weekly_reports.sql` in the Supabase SQL Editor. These additive migrations preserve the legacy tables and rows, including `books.data` JSON and existing certificates. Keep the Supabase secret key server-side; never put it in a `VITE_` variable or expose it in the browser.
 
 For the API and web app, use a small Linux server with Docker installed.
 ```
@@ -47,6 +47,10 @@ Copy `backups/` to a second machine or storage regularly. Test a restore (`./scr
 git pull && docker compose up -d --build
 ```
 Database schema changes must be applied to Supabase separately. Take a backup first.
+
+### Troubleshooting PGRST205
+
+`PGRST205` means PostgREST cannot find a requested table in the schemas exposed to the API. Confirm in Supabase **SQL Editor** that the relevant migration ran successfully, then run `NOTIFY pgrst, 'reload schema';` or restart/reload the Supabase API. Existing installations need both `server/migrations/001_academic_ia.sql` and `supabase/migrations/20261216140000_create_teacher_weekly_reports.sql`. If the 205 response is for `public.teacher_reports`, the teacher-report migration has not been applied or the project has not reloaded its schema cache.
 
 ## 6. Giving school systems access
 Set `SCHOOL_API_KEY` in `.env`. A school system can call `GET https://your-domain/api/integration/summary` with header `x-api-key: <key>` and get school totals as JSON (no personal data).

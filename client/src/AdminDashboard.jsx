@@ -9,6 +9,7 @@ import Certificates from './admin/Certificates';
 import Reports from './admin/Reports';
 import Settings from './admin/Settings';
 import Activity from './admin/Activity';
+import PortalHeader from './PortalHeader';
 
 const TABS=['overview','users','schools','learners','certificates','reports','settings','activity'];
 export default function AdminDashboard({user,onLogout,onSettings}){
@@ -20,7 +21,7 @@ export default function AdminDashboard({user,onLogout,onSettings}){
       <nav>{TABS.map(t=><button key={t} className={nav.tab===t?'on':''} onClick={()=>go(t)}>{a['nav_'+t]}</button>)}</nav>
       <LangSwitch/><button className="btn ghost" onClick={onLogout}>⏻</button></aside>
     <main className="main">
-      <PortalHeader title={a.title} subtitle={a['nav_'+nav.tab]} user={user} roleLabel={a.adminRole} onLogout={onLogout} logoutLabel={a.logout} onMenuToggle={()=>setMobileNavOpen(open=>!open)} menuOpen={mobileNavOpen} menuLabel={a.menu}/>
+      <PortalHeader title={a.title} subtitle={a['nav_'+nav.tab]} user={user} roleLabel={a.adminRole} onLogout={onLogout} logoutLabel={a.logout}/>
       {nav.tab==='overview'&&<Overview key={k} go={go}/>}
       {nav.tab==='academic'&&<Academic key={k}/>}
       {nav.tab==='companies'&&<Companies key={k}/>}

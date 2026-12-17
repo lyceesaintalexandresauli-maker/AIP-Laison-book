@@ -15,6 +15,7 @@ import academic from './academic.js';
 import {iaAdmin,iaUser} from './ia.js';
 import {logbookAdmin,logbookParticipant} from './logbooks.js';
 import {assessmentAdmin,assessmentParticipant} from './assessments.js';
+import {adminTeacherReportRouter,teacherReportRouter} from './teacherReports.js';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -57,6 +58,7 @@ app.get('/api/schools', async (q, s) => {
 app.get('/api/settings', async (q, s) => { const c = await getSettings(); s.json({ announcement: c.announcement, registration_open: c.registration_open === '1', maintenance: c.maintenance === '1' }) });
 app.use('/api/auth', auth);
 app.use('/api/admin/reports', reports);
+app.use('/api/admin/reports/teacher-reports', adminTeacherReportRouter);
 app.use('/api/admin/academic', academic);
 app.use('/api/admin/ia', iaAdmin);
 app.use('/api/ia', iaUser);
@@ -64,11 +66,24 @@ app.use('/api/admin/logbooks', logbookAdmin);
 app.use('/api/logbooks', logbookParticipant);
 app.use('/api/admin/assessments', assessmentAdmin);
 app.use('/api/assessments', assessmentParticipant);
+app.use('/api/teacher-reports',teacherReportRouter);
 app.use('/api/admin', admin);
 app.use('/api/verify', verify);
 app.use('/api/integration', integration);
 app.use('/api/books', books);
-app.use((err, req, res, next) => { console.error(err); res.status(500).json({ error: 'Server error: ' + (err.code || err.message) }) });
+app.use((err, req, res, next) => {
+  console.error(err);
+  if (err?.code === 'PGRST205') {
+    const missing = /Could not find the table ['`]([^'`]+)['`]/i.exec(err.message||'')?.[1];
+    return res.status(503).json({
+      error: missing
+        ? `Database migration required: ${missing} is not available. Apply the Supabase migrations and reload the schema.`
+        : 'Database migration required: a Supabase table is not available in the API schema cache. Apply the migrations and reload the schema.',
+      code: 'PGRST205'
+    });
+  }
+  res.status(500).json({ error: 'Server error: ' + (err.code || err.message) });
+});
 const port = process.env.PORT || 5000;
 app.listen(port, () => console.log('API running on port ' + port));
 (async function connect() {

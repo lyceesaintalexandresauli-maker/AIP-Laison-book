@@ -3,6 +3,7 @@ import {api} from './api';
 import {useT} from './i18n';
 import PortalHeader from './PortalHeader';
 import Supervision from './Supervision';
+import TeacherReports from './TeacherReports';
 
 export default function Dashboard({user,onOpen,onLogout}){
   const {t,tr}=useT();
@@ -51,6 +52,7 @@ function SupervisorHub({user,rows,err,onOpen,onLogout,t,tr,totalDays,totalHours,
         <div className="tile" style={{'--c':'#6378c9'}}><span>{t.finalShort}</span><b>{rows?completed:'–'}</b></div>
       </div>
       <Supervision/>
+      {user.role==='teacher'&&<TeacherReports/>}
       <div className="teacher-dashboard-grid">
         <section className="panel teacher-learners-panel" id="teacher-learners">
           <div className="panel-heading"><div><span className="eyebrow">{roleLabel}</span><h2>{t.myLearners}</h2></div>{rows&&<span className="result-count">{rows.length}</span>}</div>

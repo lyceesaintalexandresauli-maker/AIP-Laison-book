@@ -586,6 +586,23 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .portal.teacher-dashboard .teacher-stats .tile b{margin-top:5px;font-size:1.4rem}
 .teacher-dashboard-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,.75fr);gap:14px;align-items:start}
 .portal.teacher-dashboard .panel{padding:16px;border-radius:11px;box-shadow:0 3px 12px rgba(40,61,103,.035)}
+.teacher-report-panel .panel-heading p,.admin-teacher-reports>p{margin:5px 0;color:var(--teacher-muted,var(--mut));font-size:.84rem}
+.teacher-report-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.teacher-report-form label{display:grid;gap:5px;color:var(--teacher-ink,var(--ink));font-size:.8rem;font-weight:700}
+.teacher-report-form label:first-child{max-width:260px}
+.teacher-report-form textarea{min-height:84px;resize:vertical}
+.teacher-report-form textarea,.teacher-report-form input{width:100%;margin:0;padding:9px 10px;border:1px solid var(--teacher-line,var(--line));border-radius:8px;background:var(--card);color:var(--teacher-ink,var(--ink));font:inherit;font-weight:400}
+.teacher-report-form>button{justify-self:start}
+.teacher-report-history{margin-top:20px;padding-top:14px;border-top:1px solid var(--teacher-line,var(--line))}
+.teacher-report-history h3{margin:0 0 8px;font-size:.95rem}
+.teacher-report-history ul{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.teacher-report-history li{display:flex;align-items:center;gap:10px;min-width:0}
+.teacher-report-history li>span{overflow:hidden;color:var(--teacher-muted,var(--mut));font-size:.8rem;text-overflow:ellipsis;white-space:nowrap}
+.admin-teacher-reports .tw{max-width:100%}
+.admin-teacher-reports table{min-width:1250px}
+.admin-teacher-reports td{max-width:280px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top}
+.admin-report-secondary{display:block;color:var(--mut);font-weight:400}
+@media(max-width:620px){.teacher-report-form{grid-template-columns:minmax(0,1fr)}}
 .portal.teacher-dashboard .panel-heading{margin-bottom:12px}
 .portal.teacher-dashboard .panel-heading h2{font-size:1.02rem}
 .portal.teacher-dashboard .result-count{background:#e8edff;color:#293fc0}
